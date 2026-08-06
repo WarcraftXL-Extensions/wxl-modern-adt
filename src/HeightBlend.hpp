@@ -1,4 +1,4 @@
-// Terrain height-blend consumer: blends terrain layers by height texture at the terrain draw.
+// Height-based terrain layer blending: runtime settings + status surface.
 // Copyright (C) 2026 WarcraftXL
 //
 // This program is free software: you can redistribute it and/or modify
@@ -16,15 +16,33 @@
 
 #pragma once
 
-// Modern terrain blends its texture layers by per-texel HEIGHT (a _h height texture per layer plus a
-// per-texture heightScale/heightOffset pair), not by the alpha masks alone; the Client only alpha-lerps,
-// which renders modern near-binary masks as hard cuts. This consumer applies the modern formula on the
-// Client's own shader terrain path: it captures the bound terrain pixel shader at the per-chunk draw,
-// assembles a replacement with the height-blend math injected, binds the layers' height textures on the
-// free samplers, and substitutes the shader for the chunks whose textures carry height data (from the
-// host ATHB tables ingested by IngestAdtBytes).
-namespace wxl::scripts::modernadt
+#include <cstdint>
+
+/// Tuning and status of the terrain height blend. The settings are plain fields mutated on the game
+/// thread and read by the draw detour per chunk; no other memory is touched through here.
+namespace wxl::features::heightblend
 {
-    /** @brief Installs the terrain-draw detour and the pixel-shader tracking hook. */
-    void InstallHeightBlend();
+    /** @brief Live tunables, seeded from the runtime config at install. */
+    struct Settings
+    {
+        bool  enabled   = true; ///< master switch (WXL_ADT_HEIGHT_BLEND)
+        float sharpness = 2.0f; ///< sharpen strength, published per layer that carries height data;
+                                ///< 0 = plain scale/offset blend (WXL_ADT_HEIGHT_SHARPNESS)
+    };
+
+    /** @brief Returns the mutable live settings (game thread). */
+    Settings& Get();
+
+    /** @brief Session counters + activity flag. */
+    struct Stats
+    {
+        uint32_t chunksDrawn; ///< chunk draws that published height data
+        bool     active;      ///< the fast-path gate is currently open (map + tiles + toggle)
+    };
+
+    /** @brief Returns a snapshot of the session counters. */
+    Stats GetStats();
+
+    /** @brief True once the draw detour is installed. */
+    bool Installed();
 }

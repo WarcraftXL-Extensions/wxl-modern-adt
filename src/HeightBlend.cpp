@@ -1,4 +1,4 @@
-// Terrain shader feed: binds height textures, extra layers, and their constants at the chunk draw.
+// Height-based terrain layer blending (per-layer height maps + tiling exponent) for split map tiles.
 // Copyright (C) 2026 WarcraftXL
 //
 // This program is free software: you can redistribute it and/or modify
@@ -14,261 +14,286 @@
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
+// The extended terrain shaders are installed files, loaded with no involvement from us. This file
+// owns the other half: the per-chunk DATA those shaders read.
+//
+// Which height map belongs to which layer, and the tiling exponent that goes with it, are
+// properties of the tile currently resident under the camera. They change per chunk, so they can
+// only be published at the draw: the four height maps go to stages s9..s12 and the c22..c25 block
+// carries their scale/offset plus the per-layer blend shape. A sibling hook on the per-chunk
+// vertex-constant build divides the layer UV tiling by the same tile's exponent, which the height
+// samples inherit for free because they reuse each layer's own texture coordinates.
+//
+// SEAM RULE -- the one thing this file must not get wrong. Every terrain draw runs the extended
+// shader, not just the ones with height data, so what a layer contributes has to be decided by its
+// TEXTURE and nothing else. Two neighbouring surfaces that share a texture must publish the same
+// numbers for it, or the difference shows up as a straight line along the boundary between them.
+// That is why the height pair and the sharpen strength are both per layer, and why a layer that
+// resolves no height map is left at neutral instead of the whole surface falling back: a fallback
+// decided per surface is a fallback that draws its own outline.
+//
+// Cost when there is nothing to do: one settings load, the resident-split-tile count, and the map's
+// height-texturing flag -- a map without height data pays three loads per chunk and draws stock.
+
+#include "AdtSplit.hpp"
+#include "ExtensionApi.hpp"
 #include "HeightBlend.hpp"
 
-#include "Adt.hpp"
-#include "Debug.hpp"
-#include "ExtraLayerPass.hpp"
+#include "engine/events/Event.hpp"
 
-#include "core/Hook.hpp"
-#include "core/Logger.hpp"
 #include "offsets/engine/Gx.hpp"
+#include "offsets/engine/Shader.hpp"
 #include "offsets/game/ADT.hpp"
 
-#include <windows.h>
-
+#include <atomic>
 #include <cstdint>
-#include <cstring>
-#include <string>
-#include <unordered_map>
+#include <cstdlib>
 
-// The served Terrain*.bls pixel shaders blend every layer of a chunk in a single draw: a joint
-// height competition over the native layers (weights from the engine's combined alpha at s4,
-// heights from _h textures) and, for 4-layer chunks, up to three ATL2 extra layers (diffuse at
-// s9..s11, chain coverages at s12, constant heights). The shaders read a fixed input contract the
-// engine knows nothing about; this detour supplies it at every chunk draw:
-//   s13..s15  native layers 0..2 height textures      c22..c24  extras (heightScale, heightOffset)
-//   s9 ..s11  extra layers' diffuse                   c25..c27  natives 0..2 (scale, offset)
-//   s12       extras coverage bake                    c28.y     native layer 3 constant height
-//                                                     c29/c30   native/extras uv ratios vs layer 0
-// A layer without height data takes a (0, 1) pair: h degrades to the constant 1 and the blend
-// degrades to the plain alpha weights. A chunk without extras leaves s9..s12 unbound: a D3D9
-// sampler with no texture reads black, so the extras' coverages (and weights) are zero.
-namespace wxl::scripts::modernadt
+namespace
 {
-    namespace off = wxl::offsets::game::adt;
-    namespace gx  = wxl::offsets::engine::gx;
+    namespace adt   = wxl::offsets::game::adt;
+    namespace shoff = wxl::offsets::engine::shader;
+    namespace gxoff = wxl::offsets::engine::gx;
+    namespace ev    = wxl::events;
+    namespace split = wxl::runtime::adtsplit;
+    namespace hb    = wxl::features::heightblend;
 
-    namespace
+    template <class T>
+    inline T& At(void* base, size_t off) { return *reinterpret_cast<T*>(static_cast<uint8_t*>(base) + off); }
+
+    /// Layer counts the blend is defined for; a single layer has nothing to blend.
+    constexpr uint32_t kMinLayers = 2;
+    constexpr uint32_t kMaxLayers = 4;
+
+    /**
+     * @brief The c22..c25 block the extended shaders read, in upload order.
+     *
+     * Every field is neutral at ZERO: zero scale and zero bias make the height factor exactly 1,
+     * zero sharpness makes the sharpen term exactly 1, and zero renormalize strength leaves the
+     * weights untouched. So an all-zero block reproduces the plain weighted sum exactly, and the
+     * blend is inert until something asks for it -- per layer, not per surface.
+     */
+    struct Constants
     {
-        off::Map_SurfaceChunkDrawShaderFn g_origDraw = nullptr;
+        float scale[4];     ///< c22: per-layer height scale
+        float bias[4];      ///< c23: per-layer (height offset - 1)
+        float sharpness[4]; ///< c24: per-layer sharpen strength
+        float shape[4];     ///< c25: .x renormalize strength
+    };
+    constexpr int kConstantVec4s = 4;
+    static_assert(sizeof(Constants) == kConstantVec4s * 4 * sizeof(float),
+                  "c22..c25 upload as one contiguous block");
 
-        // Height texture path -> map texture handle (null = load failed, skip).
-        std::unordered_map<std::string, void*> g_heightTex;
+    hb::Settings g_settings;
+    bool         g_installed = false;
 
-        // One-shot flow counters: how the chunk draws split across the early-outs, logged at two
-        // depths so a stalled path is visible from a single session log.
-        uint32_t g_statDraw = 0, g_statNoLayers = 0, g_statArmed = 0;
+    adt::Map_SurfaceChunkDrawShaderFn g_origDraw           = nullptr;
+    adt::Map_BuildTerrainConstantsFn  g_origBuildConstants = nullptr;
 
-        void LogFlowStats()
-        {
-            WLOG_INFO("heightblend: flow draws=%u noLayers=%u armed=%u",
-                      g_statDraw, g_statNoLayers, g_statArmed);
-        }
+    std::atomic<uint32_t> g_statChunks{ 0 };
+    std::atomic<bool>     g_activeFlag{ false }; // last fast-path verdict, for the status readout
 
-        /**
-         * @brief Returns the map texture handle for a height texture path, loading it once.
-         * @param path  height texture path from the ATHB table.
-         * @return the handle, or null when the load failed.
-         */
-        void* HeightTexHandle(const std::string& path)
-        {
-            auto it = g_heightTex.find(path);
-            if (it != g_heightTex.end()) return it->second;
-            void* h = reinterpret_cast<off::Map_LoadTextureFn>(off::kMapLoadTexture)(path.c_str());
-            if (!h) WLOG_WARN("heightblend: load failed %s", path.c_str());
-            g_heightTex.emplace(path, h);
-            return h;
-        }
+    // Whether the constant block currently holds the neutral state. The extended shaders run on
+    // every terrain draw, so the resting state between the chunks that do have height data has to
+    // be the inert one, and a draw that never reaches the publish below must find it already there.
+    bool g_neutralStanding = false;
 
-        /**
-         * @brief SEH-reads the chunk's layer count, texture handles, and texture names.
-         * @param chunk  the runtime chunk object.
-         * @param count  receives the layer count (clamped to 4).
-         * @param tex    receives each layer's resolved-texture handle.
-         * @param names  receives each layer's texture name.
-         * @return true when the reads succeeded.
-         */
-        bool ReadLayers(void* chunk, uint8_t& count, void* tex[4], char names[4][260])
-        {
-            __try
-            {
-                count = *reinterpret_cast<uint8_t*>(static_cast<char*>(chunk) + off::kOffChunkNodeLayerCount);
-                if (count > 4) count = 4;
-                for (uint8_t i = 0; i < count; ++i)
-                {
-                    names[i][0] = '\0';
-                    tex[i] = *reinterpret_cast<void**>(static_cast<char*>(chunk) +
-                        off::kOffChunkLayerRecords + i * off::kChunkLayerRecordStride + off::kOffLayerSlotTexture);
-                    if (!tex[i]) return false;
-                    const char* nm = reinterpret_cast<const char*>(static_cast<char*>(tex[i]) + off::kOffTextureName);
-                    size_t j = 0;
-                    for (; j + 1 < 260 && nm[j]; ++j) names[i][j] = nm[j];
-                    names[i][j] = '\0';
-                }
-                return true;
-            }
-            __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
-        }
-
-        /**
-         * @brief Composes the dev-overlay tuning onto one (scale, offset) height pair.
-         *
-         * The per-layer gain rides the master; the offset pivots around the neutral h = 1, and a
-         * neutral (0, 1) no-data pair takes the gain as a constant h so master = 0 stays plain
-         * alpha blending.
-         * @param pair  the (scale, offset) pair, tuned in place.
-         * @param name  the layer's texture name (per-layer gain key).
-         */
-        void Tune(float pair[4], const char* name)
-        {
-            const float master = debug::HeightGain();
-            const float lg     = debug::LayerGain(name);
-            if (pair[0] == 0.0f && pair[1] == 1.0f)
-                pair[1] = 1.0f + (lg - 1.0f) * master;
-            else
-            {
-                const float g = master * lg;
-                pair[0] *= g;
-                pair[1]  = 1.0f + (pair[1] - 1.0f) * g;
-            }
-        }
-
-        /**
-         * @brief Binds the terrain shader inputs for one chunk draw.
-         *
-         * Uploads the full c13..c21 block on every eligible draw (the shader would otherwise read
-         * the previous chunk's constants) and binds only the textures that are resident.
-         * @param chunk  the runtime chunk object.
-         * @param gxDev  the engine device.
-         * @return true when inputs were bound (the caller clears the samplers after the draw).
-         */
-        bool BindTerrain(void* chunk, void* gxDev)
-        {
-            uint8_t count = 0;
-            void*   tex[4] = {};
-            char    names[4][260];
-            uint32_t gx = 0, gy = 0;
-            if (!ReadLayers(chunk, count, tex, names) || count < 2 || !ReadChunkCoords(chunk, gx, gy))
-            {
-                ++g_statNoLayers;
-                return false;
-            }
-            const uint32_t tileX = gx >> 4, tileY = gy >> 4;
-            ++g_statArmed;
-
-            auto resolve = reinterpret_cast<off::Map_TexResolveFn>(off::kTexResolve);
-            auto bind    = reinterpret_cast<off::Map_SamplerBindFn>(off::kSetSamplerTexture);
-
-            // c22..c30: extras pairs, native pairs, native layer-3 height, uv ratios.
-            float block[off::kPsConstTerrainBindCount][4] = {};
-
-            // Native layers 0..2: real height texture when resident, else the constant-h pair.
-            const int cap = debug::MaxLayers();
-            for (uint8_t i = 0; i < count && i < 3; ++i)
-            {
-                float* pair = block[3 + i];
-                pair[0] = 0.0f; pair[1] = 1.0f;
-                const TexHeightParams* hp = FindTexHeight(tileX, tileY, names[i]);
-                if (hp)
-                {
-                    void* bound = nullptr;
-                    if (!hp->heightTexture.empty())
-                    {
-                        void* hh = HeightTexHandle(hp->heightTexture);
-                        if (hh) bound = resolve(hh, 0, 0);
-                    }
-                    if (bound)
-                    {
-                        pair[0] = hp->heightScale;
-                        pair[1] = hp->heightOffset;
-                        bind(gxDev, nullptr, off::kSamplerSelNativeH0 + i, bound);
-                    }
-                    else
-                        pair[1] = hp->heightScale + hp->heightOffset; // white-texel equivalent
-                }
-                Tune(pair, names[i]);
-                if (int(i) >= cap) { pair[0] = 0.0f; pair[1] = -8.0f; }
-            }
-            // Native layer 3 competes with a constant height (mid-texel equivalent).
-            {
-                block[6][1] = 1.0f;
-                if (count >= 4)
-                {
-                    const TexHeightParams* hp = FindTexHeight(tileX, tileY, names[3]);
-                    if (hp) block[6][1] = 0.5f * hp->heightScale + hp->heightOffset;
-                    Tune(block[6], names[3]);
-                    if (3 >= cap) { block[6][0] = 0.0f; block[6][1] = -8.0f; }
-                }
-            }
-            // UV ratios: native and extras height/diffuse uvs are rebuilt from layer 0's uv by the
-            // ratio of the ATSC tiling exponents.
-            const uint8_t exp0 = FindTexScaleExp(tileX, tileY, names[0]);
-            for (uint32_t i = 0; i < 3; ++i)
-            {
-                const uint8_t expN = (i < count) ? FindTexScaleExp(tileX, tileY, names[i]) : exp0;
-                block[7][i] = float(1u << exp0) / float(1u << expN);
-            }
-
-            // Extra layers (4-layer chunks with an ATL2 entry): diffuse + coverage + constant-h pairs.
-            extrapass::ExtrasBind eb{};
-            const bool hasExtras = count == 4 && extrapass::GetExtrasBind(chunk, eb);
-            if (hasExtras)
-            {
-                for (uint32_t k = 0; k < eb.count; ++k)
-                {
-                    float* pair = block[k];
-                    pair[0] = 0.0f; pair[1] = 1.0f;
-                    const char* nm = eb.layers[k]->texture.c_str();
-                    const TexHeightParams* hp = FindTexHeight(tileX, tileY, nm);
-                    if (hp) { pair[0] = hp->heightScale; pair[1] = hp->heightOffset; }
-                    Tune(pair, nm);
-                    block[8][k] = float(1u << exp0) /
-                                  float(1u << FindTexScaleExp(tileX, tileY, nm));
-                    bind(gxDev, nullptr, off::kSamplerSelHeight0 + k, eb.diffuse[k]);
-                }
-                bind(gxDev, nullptr, off::kSamplerSelNativeAlpha, eb.coverage);
-            }
-
-            void** vt = *reinterpret_cast<void***>(gxDev);
-            auto setConst = reinterpret_cast<gx::Gx_SetShaderConstantFn>(vt[gx::kVtSetShaderConstant]);
-            setConst(gxDev, nullptr, 4, off::kPsConstTerrainBindBase, &block[0][0],
-                     off::kPsConstTerrainBindCount);
-            return true;
-        }
-
-        /**
-         * @brief Detours the shader-path per-chunk terrain draw: feeds the served terrain shaders.
-         * @param chunk  the runtime chunk object (this-register).
-         * @param edx    unused register slot for the thiscall convention.
-         */
-        void __fastcall hkChunkDraw(void* chunk, void* edx)
-        {
-            if (++g_statDraw == 512 || g_statDraw == 8192) LogFlowStats();
-
-            void* gxDev = *reinterpret_cast<void**>(gx::kGxDevicePtr);
-            if (!gxDev)
-            {
-                g_origDraw(chunk, edx);
-                return;
-            }
-
-            const bool bound = BindTerrain(chunk, gxDev);
-            g_origDraw(chunk, edx);
-            if (bound)
-            {
-                auto bind = reinterpret_cast<off::Map_SamplerBindFn>(off::kSetSamplerTexture);
-                for (uint32_t s = 0; s < off::kSamplerSelFreeCount; ++s)
-                    bind(gxDev, nullptr, off::kSamplerSelHeight0 + s, nullptr);
-            }
-        }
+    void UploadConstants(const Constants& c)
+    {
+        reinterpret_cast<shoff::ShaderConstantsSetHelperFn>(shoff::kShaderConstantsSet)(
+            4, static_cast<int>(adt::kPsConstTerrainBindBase), &c.scale[0], kConstantVec4s);
     }
 
-    void InstallHeightBlend()
+    /// Puts the blend back in its inert state, so a terrain draw with no height data of its own
+    /// reproduces the plain weighted sum.
+    void PublishNeutral()
     {
-        wxl::core::hook::Install("Adt::TerrainDrawBind", off::kSurfaceChunkDrawShader,
-                                 reinterpret_cast<void*>(&hkChunkDraw),
-                                 reinterpret_cast<void**>(&g_origDraw));
-        WLOG_INFO("ADT: terrain shader feed installed");
+        const Constants neutral{};
+        UploadConstants(neutral);
+        g_neutralStanding = true;
+    }
+
+    void __cdecl OnDeviceReset(void*, const void*)
+    {
+        // Constants do not survive a device reset, so the next draw has to publish them again.
+        g_neutralStanding = false;
+    }
+
+    // ---------------------------------------------------------------- the draw-leaf detour
+    /// Fast-path gate: runtime toggle + any split tile resident + the map's height-texturing flag.
+    inline bool Active()
+    {
+        if (!g_settings.enabled) return false;
+        if (split::ResidentTilesRelaxed() == 0) return false;
+        if ((*reinterpret_cast<const uint32_t*>(adt::kMphdFlags) & 0x80u) == 0) return false;
+        return true;
+    }
+
+    /**
+     * @brief Detours the per-chunk terrain draw on the programmable path.
+     *
+     * Publishes one chunk's height data: its resolved height maps on their stages, and the c22..c25
+     * block describing them. Layers that resolve nothing keep the neutral entries they were built
+     * with, so they contribute exactly their plain coverage; the block is returned to neutral
+     * afterwards so the next chunk starts from the inert state.
+     */
+    void __fastcall hkSurfaceChunkDrawShader(void* node, void* edx)
+    {
+        // Every terrain draw runs the extended shader, so the inert state has to be standing before
+        // any chunk without height data of its own reaches the draw.
+        if (!g_neutralStanding) PublishNeutral();
+
+        const bool active = Active();
+        g_activeFlag.store(active, std::memory_order_relaxed);
+        if (!active) { g_origDraw(node, edx); return; }
+
+        const uint32_t n     = At<uint8_t>(node, adt::kOffChunkNodeLayerCount);
+        const uint16_t flags = At<uint16_t>(node, adt::kOffChunkNodeFlags);
+        void* mapChunk       = At<void*>(node, adt::kOffChunkNodeChunk);
+        if (n < kMinLayers || n > kMaxLayers || (flags & 0x4u) != 0 || !mapChunk)
+        {
+            g_origDraw(node, edx); // one layer, or a reflected layer: nothing to blend
+            return;
+        }
+
+        // chunk -> owning tile, through the same link the split fill seam walks
+        void* area = nullptr;
+        const uint32_t link = At<uint32_t>(mapChunk, adt::kOffChunkTexOwnerSrc);
+        if (link != 0 && (link & 1u) == 0)
+            area = *reinterpret_cast<void**>(static_cast<uintptr_t>(link) + 8);
+        if (!area) { g_origDraw(node, edx); return; }
+
+        void* gxDev = *reinterpret_cast<void**>(gxoff::kGxDevicePtr);
+        if (!gxDev) { g_origDraw(node, edx); return; }
+
+        auto rsSet      = reinterpret_cast<adt::Map_SamplerBindFn>(adt::kSetSamplerTexture);
+        auto texResolve = reinterpret_cast<adt::Map_TexResolveFn>(adt::kTexResolve);
+
+        // Per LAYER, never per chunk: each layer that resolves a height map gets its own pair and
+        // its own sharpen strength, each layer that does not keeps the neutral zeros and so
+        // contributes exactly the coverage it always did. A single unresolved layer must not change
+        // how the others are shaded, or the surfaces around it stop agreeing on shared textures.
+        Constants c{};
+        uint32_t resolved = 0;
+        for (uint32_t i = 0; i < n; ++i)
+        {
+            const uint32_t texId = At<uint32_t>(node, adt::kOffChunkLayerRecords +
+                                                          i * adt::kChunkLayerRecordStride +
+                                                          adt::kOffLayerSlotTexId);
+            split::HeightLayer hl{};
+            if (!split::GetHeightLayer(area, texId, hl)) break; // the tile carries no height data
+            void* gxTex = hl.texture ? texResolve(hl.texture, 0, 0) : nullptr;
+            if (!gxTex) continue;
+            c.scale[i]     = hl.heightScale;
+            c.bias[i]      = hl.heightOffset - 1.0f;
+            c.sharpness[i] = g_settings.sharpness;
+            rsSet(gxDev, nullptr, adt::kSamplerSelHeight0 + i, gxTex);
+            ++resolved;
+        }
+        if (resolved == 0) { g_origDraw(node, edx); return; } // nothing to publish, stay inert
+
+        // Renormalizing rebalances every layer against the others, so it only makes sense once some
+        // layer actually carries height -- otherwise it would rescale plain coverage for no reason.
+        c.shape[0] = 1.0f;
+        UploadConstants(c);
+        g_neutralStanding = false;
+
+        g_origDraw(node, edx); // untouched original: vertex shader pick, layer binds, one draw call
+
+        for (uint32_t i = 0; i < n; ++i)
+            rsSet(gxDev, nullptr, adt::kSamplerSelHeight0 + i, nullptr);
+        PublishNeutral();
+
+        g_statChunks.fetch_add(1, std::memory_order_relaxed);
+    }
+
+    /**
+     * @brief Post-hook on the per-chunk vertex-constant build: applies each layer's UV tiling
+     *        exponent by dividing its tiling vec4 .xy by (1 << exponent) and re-uploading the range.
+     *
+     * The height samples reuse the layer texture coordinates, so they inherit the corrected tiling
+     * without a second constant. The original always runs first and rebuilds the whole block per
+     * chunk, so the divide can never accumulate. The exponent comes from the texture, so every
+     * surface drawing that texture scales it the same way.
+     */
+    void __cdecl hkBuildTerrainConstants(void* node, uint32_t a1, uint32_t a2)
+    {
+        g_origBuildConstants(node, a1, a2);
+        if (!Active()) return;
+
+        const uint32_t n = At<uint8_t>(node, adt::kOffChunkNodeLayerCount);
+        void* mapChunk   = At<void*>(node, adt::kOffChunkNodeChunk);
+        if (n == 0 || n > kMaxLayers || !mapChunk) return;
+        const uint32_t link = At<uint32_t>(mapChunk, adt::kOffChunkTexOwnerSrc);
+        if (link == 0 || (link & 1u) != 0) return;
+        void* area = *reinterpret_cast<void**>(static_cast<uintptr_t>(link) + 8);
+        if (!area) return;
+
+        float* c18 = reinterpret_cast<float*>(adt::kVsConstC18);
+        bool any = false;
+        for (uint32_t i = 0; i < n; ++i)
+        {
+            const uint32_t texId = At<uint32_t>(node, adt::kOffChunkLayerRecords +
+                                                          i * adt::kChunkLayerRecordStride +
+                                                          adt::kOffLayerSlotTexId);
+            split::HeightLayer hl{};
+            if (!split::GetHeightLayer(area, texId, hl)) return; // no height data: leave it alone
+            if (hl.tilingExp == 0) continue;
+            const float div = static_cast<float>(1u << (hl.tilingExp & 0xFu));
+            c18[i * 4 + 0] /= div;
+            c18[i * 4 + 1] /= div;
+            any = true;
+        }
+        if (any)
+            reinterpret_cast<shoff::ShaderConstantsSetHelperFn>(shoff::kShaderConstantsSet)(
+                0, static_cast<int>(adt::kVsConstC18Reg), c18, static_cast<int>(n));
+    }
+}
+
+namespace wxl::features::heightblend
+{
+    Settings& Get() { return g_settings; }
+
+    Stats GetStats()
+    {
+        Stats s{};
+        s.chunksDrawn = g_statChunks.load(std::memory_order_relaxed);
+        s.active      = g_activeFlag.load(std::memory_order_relaxed);
+        return s;
+    }
+
+    bool Installed() { return g_installed; }
+}
+
+namespace wxl_adt
+{
+    bool InstallHeightBlend()
+    {
+        char buf[64];
+        if (ConfigRaw("WXL_ADT_HEIGHT_BLEND", buf, sizeof buf))
+            g_settings.enabled = ConfigTruthy(buf, true);
+        if (ConfigRaw("WXL_ADT_HEIGHT_SHARPNESS", buf, sizeof buf))
+        {
+            const float v = static_cast<float>(std::atof(buf));
+            if (v >= 0.0f && v <= 16.0f) g_settings.sharpness = v;
+        }
+        // Which channel of a height map is read is decided when the shaders are generated, not here.
+
+        g_api->Subscribe(uint32_t(ev::Event::OnDeviceReset), &OnDeviceReset, nullptr);
+
+        g_installed = HookAttach("AdtHeightBlend.SurfaceChunkDrawShader",
+                                 adt::kSurfaceChunkDrawShader,
+                                 &hkSurfaceChunkDrawShader, &g_origDraw);
+        const bool uv = HookAttach("AdtHeightBlend.BuildTerrainConstants",
+                                   adt::kBuildTerrainConstants,
+                                   &hkBuildTerrainConstants, &g_origBuildConstants);
+        if (!uv)
+            WLOG_WARN("height-blend: UV-tiling constants hook failed; tiling exponents ignored");
+        if (g_installed)
+            WLOG_INFO("height-blend: terrain data detour installed (enabled=%d sharpness=%.2f)",
+                      g_settings.enabled ? 1 : 0, g_settings.sharpness);
+        else
+            WLOG_WARN("height-blend: data detour install failed; terrain renders stock");
+        return true; // non-fatal
     }
 }
