@@ -1,52 +1,54 @@
+<p align="center">
+  <img src="store/cover.png" alt="wxl-modern-adt" width="640">
+</p>
+
 # wxl-modern-adt
 
-Loads modern split terrain tiles in the Client by merging them, in memory, into the one monolithic
-`.adt` the native terrain loader reads. No files are written and no native map is touched.
+**Loads split/modern terrain tiles natively, and blends layers by height.**
 
-## What it does
+A [WarcraftXL](https://github.com/WarcraftXL/wxl-core) extension. The client opens one terrain file per
+tile and expects everything inside it; modern terrain is no longer built that way, a tile is three files
+(root, texture, object) that only make sense together. This module reads all three and fills the client's
+own terrain runtime directly, with no conversion step and no intermediate file. A tile that was already
+whole is served exactly as it is.
 
-A modern terrain tile is split across sibling files:
+See [`store/description.md`](store/description.md) for the full write-up (alpha maps, holes, placements,
+liquid, and the height-blend feature).
 
-| File              | Carries                                             |
-|-------------------|-----------------------------------------------------|
-| `<map>_<x>_<y>.adt`        | root: header, heightmap, normals, vertex colors, liquid |
-| `<map>_<x>_<y>_tex0.adt`   | texture layers (MCLY), alpha maps (MCAL), shadow (MCSH) |
-| `<map>_<x>_<y>_obj0.adt`   | doodad/object placement refs (MCRD/MCRW), name tables   |
+## Highlights
 
-The Client opens only the root file and expects everything inline. When the root is opened, the host
-reads the two siblings and assembles a single monolithic tile
-(`MVER | MHDR | MCIN[256] | name tables | MCNK[256]`). A tile with no siblings is already monolithic
-(a native tile) and is served unchanged.
+- **Direct native read**: no version number to trust, detection keys off what the data actually contains.
+- **Alpha maps, holes, placements**: re-packed, folded down, and masked to what the client's own terrain
+  build expects.
+- **FileDataID resolution**: doodads and objects named by id are resolved and their name tables rebuilt;
+  an object that cannot be resolved is left out rather than spawned, never crashes the client.
+- **Liquid normalization**: modern water layers are normalized so the stock liquid builder reads them
+  natively, degrading gracefully when a type or offset cannot be trusted.
+- **Height blending**: terrain layers can blend by height instead of a flat alpha ramp, so a rock texture
+  doesn't fade into grass like a watercolor.
+- **Crash-safe**: malformed input is a logged failure, never a crash.
 
-The merge is **data-gated** (it keys off chunk presence and field values, not a version number), so one
-path serves any split source. It normalizes the deltas the native loader cannot consume directly:
+## Requirements
 
-- **Alpha maps** are re-packed to 4-bit (the small-alpha path) so merged tiles coexist with the native
-  4-bit tiles a map mixes in.
-- **Holes** authored as a hi-res 8x8 mask are folded down to the 16-bit lo-res mask the Client reads
-  (and kept hi-res in spare header words for the optional hi-res hole patch).
-- **Placement flags** are masked to the bits the Client understands; the per-instance WMO scale is
-  preserved for the dynamic-scaling runtime.
-- **Texture layers** beyond the native cap of 4 are clamped (the >4 tail belongs to the multi-pass
-  terrain work and ships with it, never alone).
-
-Sources that name their assets directly (a texture/model name table) need no resolver. Sources that
-reference assets by FileDataID rebuild the name tables from a resolver callback (not wired yet).
-
-## Layout
-
-- `shared/` — the byte transform, compiled into both the host and the DLL:
-  - `AdtMerge.{hpp,cpp}` — split tile -> monolithic tile.
-  - `ChunkIO.hpp` — generic IFF chunk walker.
-  - `AdtTexScale.hpp` — optional per-texture UV-scale side table (ATSC).
-  - `Resolver.hpp` — the FileDataID -> path callback contract.
-- `host/AdtHost.cpp` — registers the serve-time transform; reads the siblings from a module-owned
-  archive mount and runs the merge.
+WarcraftXL on a 3.3.5a client, build 12340. The module refuses to load against anything else rather than
+guessing, and says so in the log.
 
 ## Building
 
-The merge runs host-side, so build the host alongside the DLL:
+This extension builds against [wxl-core](https://github.com/WarcraftXL/wxl-core) (branch `v1.1`), which
+auto-discovers any folder dropped into its `extensions/` directory, so there's no project file of its own
+needed here. See `.github/workflows/release.yml` for the exact steps; every push to `main` builds
+`wxl-modern-adt.dll` and publishes it as a release.
+
+## Project layout
 
 ```
-.\build.ps1 -BuildHost
+src/
+├── ExtensionApi.hpp/.cpp, Module.cpp   entry points, service-table plumbing
+├── load/                               the native trio reader, split WDL, texture manager, chunk build
+└── render/                             the per-chunk height-blend draw detour
 ```
+
+## License
+
+GPL-3.0-or-later. See the license header in every source file.

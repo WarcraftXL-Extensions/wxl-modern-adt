@@ -35,8 +35,8 @@
 // Cost when there is nothing to do: one settings load, the resident-split-tile count, and the map's
 // height-texturing flag -- a map without height data pays three loads per chunk and draws stock.
 
-#include "AdtSplit.hpp"
-#include "ExtensionApi.hpp"
+#include "../load/AdtSplit.hpp"
+#include "../ExtensionApi.hpp"
 #include "HeightBlend.hpp"
 
 #include "engine/events/Event.hpp"
@@ -270,7 +270,7 @@ namespace wxl::features::heightblend
     bool Installed() { return g_installed; }
 }
 
-namespace wxl_adt
+namespace wxl_modern_adt
 {
     bool InstallHeightBlend()
     {

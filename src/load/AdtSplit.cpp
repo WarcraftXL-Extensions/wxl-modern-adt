@@ -14,18 +14,18 @@
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
-// MECHANISM (direct-fill, no monolithic merge). This unit owns the tile lifetime: CMapArea::Load arms an
+// MECHANISM (direct-fill, no monolithic merge). This unit owns the tile lifetime: tile-area load arms an
 // async read of root into a resident buffer, root alone mirrored at area+0x70/+0x6C so the stock
 // purge/cancel path is untouched; once root completes, _tex0 and _obj0 -- independent files with no
 // ordering constraint between them -- are armed CONCURRENTLY, with area+0x70/+0x6C kept mirroring
 // whichever of the two is still outstanding (UpdateVisibleAsync; the stock per-frame streaming tick reads
 // that field to decide purge-eligibility and "ready to build", so it must never read as done while either
 // read genuinely still is). Once both complete, the tile parses (AdtParse) and hands the area to the
-// UNCHANGED stock CMapArea::Create. Per chunk, ProcessIffChunks direct-assigns the sub-chunk slots into
-// the resident buffers. The destructor detour releases the tile's side record AFTER the original body,
-// when every chunk is already purged, retiring whichever of the concurrent pair the stock purge path
-// never saw (only one of the two ever occupies area+0x70 at a time).
-// Detection lives in AdtDetect, the trio parse/fixups in AdtParse, the Cata+ WDL in AdtWdl, and the
+// UNCHANGED stock tile-area create routine. Per chunk, the sub-chunk walk direct-assigns the sub-chunk
+// slots into the resident buffers. The destructor detour releases the tile's side record AFTER the
+// original body, when every chunk is already purged, retiring whichever of the concurrent pair the stock
+// purge path never saw (only one of the two ever occupies area+0x70 at a time).
+// Detection lives in AdtDetect, the trio parse/fixups in AdtParse, the split WDL in AdtWdl, and the
 // split-tile texture manager + height slots in AdtTexture.
 
 #include "engine/events/Event.hpp"
@@ -59,14 +59,14 @@ namespace
      *        genuinely outstanding (root uses its own, simpler, always-mirrored path -- see
      *        hkTileAreaLoad/SplitRootComplete). Once both are done the field is cleared to null.
      *
-     * DO NOT "fix" the CMapArea::PrepareChunk null-deref (area+0x88 not populated yet when the
+     * DO NOT "fix" the tile-area prepare-chunk null-deref (area+0x88 not populated yet when the
      * background parse hasn't finished) by parking some already-completed async object here instead
      * of null -- that was tried and reverted. area+0x70 is not a passive marker to the native engine:
-     * CMap__PreUpdateAreas also calls AsyncFileReadWait() on it for close-range tiles, and that
-     * function keeps a single global reentrancy guard (s_waiting) that it only decrements on its
+     * the map's pre-update-areas pass also calls the native async-wait helper on it for close-range
+     * tiles, and that helper keeps a single global reentrancy guard that it only decrements on its
      * normal in-flight path -- handed an object whose completion callback already ran, it takes the
      * "already handled" early-return instead, which never decrements the guard, so the NEXT tile's
-     * AsyncFileReadWait() anywhere hits its "s_waiting != FALSE" fatal assert. Clearing to null the
+     * async-wait call anywhere hits that guard's fatal assert. Clearing to null the
      * instant both reads finish is what the native engine expects; the tile-not-ready-yet window this
      * opens (TileAreaCreate now runs later, once the background parse drains) is instead closed by
      * hkAreaUpdate gating on SplitTile::complete before touching area+0x88 at all.
@@ -84,7 +84,7 @@ namespace
 
     /**
      * @brief Arms one async whole-file read for _tex0/_obj0: open -> size -> AllocRawAreaData ->
-     *        CAsyncObject{file,buf,size,ctx=area,cb} -> enqueue.
+     *        async-read record{file,buf,size,ctx=area,cb} -> enqueue.
      *
      * Unlike root, does NOT itself touch area+0x70/+0x6C -- the two stages run concurrently once root
      * completes, and UpdateVisibleAsync (called by the caller once both arm attempts are known) is what
@@ -120,7 +120,7 @@ namespace
 
     /**
      * @brief Everything FinalizeTile does once the parse result is known: publish it (t.complete),
-     *        hand the area to the UNCHANGED stock CMapArea::Create, retire root's async, log/emit.
+     *        hand the area to the UNCHANGED stock tile-area create routine, retire root's async, log/emit.
      *
      * Runs on the main thread ONLY -- TileAreaCreate walks/builds the chunk grid the render loop reads,
      * so it must never run anywhere else. Called either straight from FinalizeTile (pool absent) or
@@ -155,7 +155,7 @@ namespace
                       t.synth.mcrfPool.size(), ms);
             ev::AdtSplitTileLoadArgs a{ t.tileFirst, t.tileSecond, t.buffers.rootSize, t.buffers.texSize, t.buffers.objSize,
                                         t.chunkCount };
-            wxl_adt::g_api->Emit(uint32_t(ev::Event::OnAdtSplitTileLoad), &a);
+            wxl_modern_adt::g_api->Emit(uint32_t(ev::Event::OnAdtSplitTileLoad), &a);
         }
     }
 
@@ -213,7 +213,7 @@ namespace
             t.parsing = true;
         }
         auto* ctx = new FinalizeCtx{ &t, t.area, false };
-        if (const WXL_LoadPoolApi* pool = wxl_adt::LoadPool())
+        if (const WXL_LoadPoolApi* pool = wxl_modern_adt::LoadPool())
             pool->Submit(&Stage1Parse, &Stage2Finalize, ctx);
         else
         {
@@ -279,7 +279,7 @@ namespace
 
     // ---------------------------------------------------------------- tile detours
     /**
-     * @brief Detours CMapArea::Load (the per-tile open + async-read arm).
+     * @brief Detours tile-area load (the per-tile open + async-read arm).
      *
      * Split tile: arms the 3-read chain (root first, stock-shaped) and returns without the original.
      * Non-split tile, unknown name, or any arming failure: the untouched native body runs -- the stock
@@ -360,7 +360,7 @@ namespace
     }
 
     /**
-     * @brief Detours CMapChunk::ProcessIffChunks (the sequential sub-chunk walk).
+     * @brief Detours the chunk sub-chunk walk (the sequential walk over MCNK data).
      *
      * For a chunk of a completed split tile the walk is REPLACED by direct pointer assignment: the
      * chunk+0x11C..+0x13C sub-chunk slots aim straight into the three resident split buffers (and the
@@ -368,7 +368,7 @@ namespace
      */
     void __fastcall hkProcessIffChunks(void* chunk, void* edx, int firstBuild)
     {
-        // Fast path: with no split tile resident (every classic 3.3.5 map, always) the stock walk runs
+        // Fast path: with no split tile resident (every classic map, always) the stock walk runs
         // with only a single relaxed atomic load added -- no owner-link deref, no lock, no hash lookup.
         if (g_statTilesResident.load(std::memory_order_relaxed) == 0)
         {
@@ -422,19 +422,19 @@ namespace
     }
 
     /**
-     * @brief Detours the CMapArea destructor (tile teardown, frees area+0x80).
+     * @brief Detours the tile-area destructor (tile teardown, frees area+0x80).
      *
      * Releases the tile's side record AFTER the original body -- by then every chunk of the tile is
-     * already purged, so no CMapChunk pointer into the _tex0/_obj0 buffers can outlive them. Handles the
-     * purge-cancel ownership transfer: a DEFERRED cancel (read in service) hands the in-flight stage's
-     * buffer to the engine's deferred cleanup and zeroes area+0x80 -- in that case the transferred buffer
-     * is NOT freed here, and the orphaned root buffer IS. `t->stage` names whichever of tex/obj was
-     * CURRENTLY mirrored at area+0x70 at the moment of teardown (see UpdateVisibleAsync) -- exactly the
-     * one the stock purge could have deferred-cancelled, so it alone is checked here.
+     * already purged, so no chunk-object pointer into the _tex0/_obj0 buffers can outlive them. Handles
+     * the purge-cancel ownership transfer: a DEFERRED cancel (read in service) hands the in-flight
+     * stage's buffer to the engine's deferred cleanup and zeroes area+0x80 -- in that case the
+     * transferred buffer is NOT freed here, and the orphaned root buffer IS. `t->stage` names whichever
+     * of tex/obj was CURRENTLY mirrored at area+0x70 at the moment of teardown (see UpdateVisibleAsync)
+     * -- exactly the one the stock purge could have deferred-cancelled, so it alone is checked here.
      *
-     * Confirmed by RE (this session): CMap__PurgeArea always reaches this destructor (via PurgeXXX then
-     * the scalar-deleting-destructor thunk) before recycling the CMapArea, on every teardown path,
-     * including an out-of-rect purge mid-load -- so this detour is the right and only place a
+     * Confirmed by testing: the map's purge-area routine always reaches this destructor (via its purge
+     * path then the scalar-deleting-destructor thunk) before recycling the tile area, on every teardown
+     * path, including an out-of-rect purge mid-load -- so this detour is the right and only place a
      * concurrent tex/obj pair's un-mirrored member (see below) can be released.
      */
     void __fastcall hkTileAreaDestroy(void* area)
@@ -514,27 +514,27 @@ namespace
     }
 
     /**
-     * @brief Detours CMapArea::Update -- the true readiness gate for a split tile's chunk grid.
+     * @brief Detours the tile-area update -- the true readiness gate for a split tile's chunk grid.
      *
-     * area+0x70 == null is the only signal CMap::PreUpdateAreas uses before calling into
-     * CMapArea::Update, and it goes null the moment both _tex0/_obj0 reads finish, not once the
+     * area+0x70 == null is the only signal the map's pre-update-areas pass uses before calling into
+     * tile-area update, and it goes null the moment both _tex0/_obj0 reads finish, not once the
      * (now-backgrounded) parse and its TileAreaCreate call have actually run -- see
      * UpdateVisibleAsync's doc comment for why area+0x70 itself can't be the thing held back instead.
      * Update's own body has at least two separate places that assume a grid slot, once built, is a
-     * valid chunk pointer -- PrepareChunk's first read is area+0x88 (the MCIN pointer only
+     * valid chunk pointer -- the prepare-chunk step's first read is area+0x88 (the MCIN pointer only
      * TileAreaCreate ever writes), and a second, unguarded step further down reads the SAME pointer
-     * back out of the grid for a per-chunk visibility check with no null check of its own (RE-confirmed
-     * this session, off two real crash dumps -- gating PrepareChunk alone left this second one open).
+     * back out of the grid for a per-chunk visibility check with no null check of its own (confirmed
+     * off two real crash dumps -- gating the prepare-chunk step alone left this second one open).
      * Update is its only caller, so skipping the whole call for a managed tile that isn't `complete`
      * yet is the one guard that actually covers every internal consumer: the area's own +0xBC grid
      * simply stays at all-zero for one more frame, exactly as if nothing in view needed building yet,
-     * and CMap::PreUpdateAreas retries it next frame. Non-split areas and already-complete tiles run
-     * the untouched original body.
+     * and the map's pre-update-areas pass retries it next frame. Non-split areas and already-complete
+     * tiles run the untouched original body.
      */
     void __fastcall hkAreaUpdate(void* area, void* edx, int buildFlag, uint32_t* bounds)
     {
         // Fast path: same reasoning as hkProcessIffChunks -- with no split tile resident (every
-        // classic 3.3.5 map, always) this adds only one relaxed atomic load to the per-frame walk.
+        // classic map, always) this adds only one relaxed atomic load to the per-frame walk.
         if (g_statTilesResident.load(std::memory_order_relaxed) != 0)
         {
             if (SplitTile* t = FindTileBrief(area); t && !t->complete) return;
@@ -547,14 +547,14 @@ namespace wxl::runtime::adtsplit::detail
 {
     /**
      * @brief Installs the split-ADT detours: the load seam, per-chunk fill seam, teardown seam, and
-     *        (delegated) the Cata+ WDL guard and the split-tile texture manager.
+     *        (delegated) the split WDL guard and the split-tile texture manager.
      */
     bool InstallAdtSplit()
     {
-        wxl_adt::HookAttachByName("Adt.TileAreaLoad", &hkTileAreaLoad, &g_origTileAreaLoad);
-        wxl_adt::HookAttachByName("Adt.ProcessIffChunks", &hkProcessIffChunks, &g_origProcessIff);
-        wxl_adt::HookAttachByName("Adt.TileAreaDestroy", &hkTileAreaDestroy, &g_origTileAreaDestroy);
-        wxl_adt::HookAttachByName("Adt.AreaUpdate", &hkAreaUpdate, &g_origAreaUpdate);
+        wxl_modern_adt::HookAttachByName("Adt.TileAreaLoad", &hkTileAreaLoad, &g_origTileAreaLoad);
+        wxl_modern_adt::HookAttachByName("Adt.ProcessIffChunks", &hkProcessIffChunks, &g_origProcessIff);
+        wxl_modern_adt::HookAttachByName("Adt.TileAreaDestroy", &hkTileAreaDestroy, &g_origTileAreaDestroy);
+        wxl_modern_adt::HookAttachByName("Adt.AreaUpdate", &hkAreaUpdate, &g_origAreaUpdate);
         InstallWdl();
         InstallTextures();
         return true;

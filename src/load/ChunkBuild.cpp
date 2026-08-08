@@ -1,4 +1,4 @@
-// CMapChunk build detour: publish OnAdtChunkBuild with the chunk and its texture-layer count.
+// Chunk build detour: publish OnAdtChunkBuild with the chunk and its texture-layer count.
 // Copyright (C) 2026 WarcraftXL
 //
 // This program is free software: you can redistribute it and/or modify
@@ -14,7 +14,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
-#include "ExtensionApi.hpp"
+#include "../ExtensionApi.hpp"
 
 #include "engine/events/Event.hpp"
 #include "offsets/game/ADT.hpp"
@@ -45,11 +45,11 @@ namespace
         auto* header = reinterpret_cast<adt::McnkHeader*>(static_cast<adt::MapChunk*>(chunk)->mcnkHeader);
         if (header) layers = header->nLayers;
         ev::AdtChunkArgs a{ chunk, layers };
-        wxl_adt::g_api->Emit(uint32_t(ev::Event::OnAdtChunkBuild), &a);
+        wxl_modern_adt::g_api->Emit(uint32_t(ev::Event::OnAdtChunkBuild), &a);
     }
 }
 
-namespace wxl_adt
+namespace wxl_modern_adt
 {
     bool InstallChunkBuild()
     {

@@ -1,4 +1,4 @@
-// Native split-ADT reader: the Cata+ .wdl direct reader (distant low-detail terrain).
+// Native split-ADT reader: the split .wdl direct reader (distant low-detail terrain).
 // Copyright (C) 2026 WarcraftXL
 //
 // This program is free software: you can redistribute it and/or modify
@@ -14,8 +14,8 @@
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
-// A Cata+ .wdl puts MLDD/MLDX/MLDF/MLMD/MLMX (low-detail doodad/wmo placements) between MVER and the
-// chunks 3.3.5 knows, and inserts MAOE between each tile's MARE and MAHO. The native CMap::LoadWdl only
+// A split .wdl puts MLDD/MLDX/MLDF/MLMD/MLMX (low-detail doodad/wmo placements) between MVER and the
+// chunks the client knows, and inserts MAOE between each tile's MARE and MAHO. The native WDL loader only
 // tests for MWMO after MVER; on a miss it treats whatever sits there as the MAOF offset table, so an
 // MLDD chunk's bytes become "file offsets", the 64x64 grid loop derefs garbage and the client #132s.
 //
@@ -23,8 +23,8 @@
 // (kWdlState) with the true data -- a byte-faithful replay of the native grid loop with the ML* family
 // skipped and MAOE stepped over. Distant terrain renders from the REAL MARE heights.
 //
-// TODO(adt-split/wdl-wmo): distant WMOs. A Cata+ WDL carries them as MLDD/MLDX (doodads) and MLMD/MLMX
-// (wmos) instead of 3.3.5's MWMO/MWID/MODF. wdlState[1..4] stay 0 for now.
+// TODO(adt-split/wdl-wmo): distant WMOs. A split WDL carries them as MLDD/MLDX (doodads) and MLMD/MLMX
+// (wmos) instead of the client's MWMO/MWID/MODF. wdlState[1..4] stay 0 for now.
 
 #include "AdtSplitInternal.hpp"
 
@@ -45,7 +45,7 @@ namespace
     enum class WdlKind { Missing, Stock, CataPlus };
 
     /// Bounds-checked sniff of the first bytes of "<mapPath>\<mapName>.wdl": reads MVER and the tag of
-    /// the chunk after it into a stack buffer. "ML.." there = Cata+ family. Malformed or absent input
+    /// the chunk after it into a stack buffer. "ML.." there = split family. Malformed or absent input
     /// never faults (fixed-size local reads only) and classifies as Stock/Missing so the native path
     /// keeps its behaviour. No unwindable locals (SEH shell wraps it, C2712).
     WdlKind SniffWdlKind(const char* mapPath, const char* mapName)
@@ -64,15 +64,15 @@ namespace
                                                                      : WdlKind::Stock;
     }
 
-    /// SEH shell: any fault while touching the real WDL bytes/SFile internals classifies as Stock
+    /// SEH shell: any fault while touching the real WDL bytes/archive-file internals classifies as Stock
     /// (native behaviour unchanged), never a crash.
     WdlKind SniffWdlKindGuarded(const char* mapPath, const char* mapName)
     {
         return SehGuarded([&] { return SniffWdlKind(mapPath, mapName); }, WdlKind::Stock);
     }
 
-    /// One CMapAreaLow slot fill, byte-faithful to the native grid-loop body (decompile lines
-    /// ~808711-808781): obj+0x44 = MARE data, 545-short min/max scan, the exact bounds/center/radius
+    /// One low-detail-tile slot fill, byte-faithful to the native grid-loop body: obj+0x44 = MARE data,
+    /// 545-short min/max scan, the exact bounds/center/radius
     /// float math (same literals the native constants round to), and the MAHO budget count (0xC per
     /// un-holed cell). `mahoData` may be null (no holes -> full 0xC00 budget, like stock).
     void FillAreaLow(void* obj, uint32_t col, uint32_t row, uint8_t* mareData, const uint8_t* mahoData)
@@ -130,14 +130,14 @@ namespace
     }
 
     /**
-     * @brief Reads a Cata+ WDL directly into the stock WDL runtime (wdlState), replaying the native
-     *        CMap::LoadWdl body over the real layout.
+     * @brief Reads a split WDL directly into the stock WDL runtime (wdlState), replaying the native
+     *        WDL-load body over the real layout.
      *
-     * Prologue like native: open through the storage seam, size, CMap::AllocRawAreaData (so the native
-     * unload's SMemFree pairs), whole-file read, buffer -> wdlState[0]. Then a bounds-checked top-level
-     * walk skips the ML* placement family and points wdlState[5] at the REAL MAOF data; wdlState[1..4]
-     * (MWMO/MWID/MODF) stay 0. The grid loop then replays the native per-tile body for every non-zero
-     * MAOF offset, skipping the Cata+ MAOE chunk sitting between MARE and MAHO.
+     * Prologue like native: open through the storage seam, size, the raw tile-buffer allocator (so the
+     * native unload's release call pairs), whole-file read, buffer -> wdlState[0]. Then a bounds-checked
+     * top-level walk skips the ML* placement family and points wdlState[5] at the REAL MAOF data;
+     * wdlState[1..4] (MWMO/MWID/MODF) stay 0. The grid loop then replays the native per-tile body for
+     * every non-zero MAOF offset, skipping the split MAOE chunk sitting between MARE and MAHO.
      *
      * @return 1 like the native success path; 0 with wdlState[0]/[5] = 0 (the native missing-file
      *         end-state) when the file cannot be fetched or has no usable MAOF.
@@ -166,7 +166,7 @@ namespace
         if (!maofData || maofSize < adt::kWdlSlotCount * 4)
         {
             FreeRaw(buf, size);
-            WLOG_ERROR("adt-split: Cata+ WDL '%s' has no usable MAOF (size %u); no distant terrain",
+            WLOG_ERROR("adt-split: modern-format WDL '%s' has no usable MAOF (size %u); no distant terrain",
                        path, maofSize);
             return 0;
         }
@@ -195,7 +195,7 @@ namespace
                 uint8_t* mareData = mareHdr + 8;
                 const uint32_t mareSize = Rd32(mareHdr + 4);
 
-                // chunk after MARE: 3.3.5 puts MAHO right there; Cata+ inserts MAOE first. Walk a few
+                // chunk after MARE: the client puts MAHO right there; split content inserts MAOE first. Walk a few
                 // headers, skipping foreigners, until MAHO / the next tile / the buffer end.
                 const uint8_t* mahoData = nullptr;
                 if (mareSize <= size - (off + 8))
@@ -227,15 +227,15 @@ namespace
         // native tail (MWMO/MODF mapobjdef creation) is a no-op with wdlState[4] == 0
 
         if (badSlots)
-            WLOG_WARN("adt-split: Cata+ WDL '%s': %u MAOF slot(s) skipped (out of bounds or not MARE)",
+            WLOG_WARN("adt-split: modern-format WDL '%s': %u MAOF slot(s) skipped (out of bounds or not MARE)",
                       path, badSlots);
-        WLOG_INFO("adt-split: read Cata+ WDL for '%s\\%s' (%u low-detail tiles, %u with holes, "
+        WLOG_INFO("adt-split: read modern-format WDL for '%s\\%s' (%u low-detail tiles, %u with holes, "
                   "%u ML* chunks skipped; distant WMOs TODO)",
                   mapPath, mapName, tiles, holed, mlChunks);
         return 1;
     }
 
-    /// SEH shell around the Cata+ WDL reader: a fault on malformed data becomes a logged failure, never
+    /// SEH shell around the split WDL reader: a fault on malformed data becomes a logged failure, never
     /// a crash. State stays engine-legal either way. No unwindable locals here (C2712).
     uint32_t ReadCataWdlGuarded(int* wdlState, const char* mapPath, const char* mapName)
     {
@@ -243,13 +243,13 @@ namespace
     }
 
     /**
-     * @brief Detours CMap::LoadWdl (once per map load, from CMap__Load).
+     * @brief Detours the WDL load entry (once per map load).
      *
      * Fast path first: a map already cached as NON-split runs the untouched original. Otherwise the WDL
      * header is sniffed (the g_splitMaps cache cannot answer here: the WDL loads BEFORE any tile is
      * requested, so on a fresh map the _tex0 probe has not run yet -- the WDL's own after-MVER tag is
-     * the authoritative trigger). A Cata+ WDL is read directly into the stock WDL runtime; everything
-     * else runs the byte-identical native body. A Cata+ WDL NEVER falls through to the native parser.
+     * the authoritative trigger). A split WDL is read directly into the stock WDL runtime; everything
+     * else runs the byte-identical native body. A split WDL NEVER falls through to the native parser.
      */
     uint32_t __fastcall hkLoadWdl(int* wdlState, void* edx, const char* mapPath, const char* mapName)
     {
@@ -272,7 +272,7 @@ namespace
                 else
                 {
                     g_statFailures.fetch_add(1, std::memory_order_relaxed);
-                    WLOG_ERROR("adt-split: Cata+ WDL read failed for '%s\\%s'; continuing without "
+                    WLOG_ERROR("adt-split: modern-format WDL read failed for '%s\\%s'; continuing without "
                                "distant terrain", mapPath, mapName);
                 }
                 return result;
@@ -286,6 +286,6 @@ namespace wxl::runtime::adtsplit::detail
 {
     bool InstallWdl()
     {
-        return wxl_adt::HookAttachByName("Adt.LoadWdl", &hkLoadWdl, &g_origLoadWdl);
+        return wxl_modern_adt::HookAttachByName("Adt.LoadWdl", &hkLoadWdl, &g_origLoadWdl);
     }
 }

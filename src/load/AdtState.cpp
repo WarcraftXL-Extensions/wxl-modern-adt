@@ -37,8 +37,8 @@ namespace wxl::runtime::adtsplit::detail
 
     // Load-thread lookup that takes g_mutex only for the map access, then releases it: the texture
     // detours call the stock originals while NOT holding the lock (the eager path re-enters
-    // CMap::LoadTerrainTexture, which would deadlock a non-recursive mutex). Safe because a tile is only
-    // ever erased on this same load thread (CMapArea destructor), so the pointer cannot dangle.
+    // the terrain per-slot texture loader, which would deadlock a non-recursive mutex). Safe because a
+    // tile is only ever erased on this same load thread (the tile-area destructor), so the pointer cannot dangle.
     SplitTile* FindTileBrief(void* area)
     {
         std::lock_guard<std::mutex> lock(g_mutex);

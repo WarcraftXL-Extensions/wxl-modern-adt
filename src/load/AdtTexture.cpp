@@ -28,14 +28,14 @@ namespace
     adt::Map_LoadTerrainTextureFn g_origLoadTerrainTexture = nullptr;
 
     /**
-     * @brief Detours CMapArea::LoadTextures so a split tile's tex-owner array is built from the real
+     * @brief Detours tile texture load so a split tile's tex-owner array is built from the real
      *        MDID FileDataIDs instead of the (absent) MTEX.
      *
      * Each MDID id is resolved through TextureFilePath.db2 to a client path; the paths are packed
      * NUL-terminated into the tile's persistent texNameBlob (MDID order = MCLY.textureId order) and that
      * blob is handed to the UNCHANGED stock builder. The builder sizes area+0x60 to the name count and
      * points each slot's name at the blob (resident for the tile lifetime). Nothing here touches the
-     * ADT's MTEX -- we adapt TLK to read the ADT, per the project rule.
+     * ADT's MTEX -- the client reads the modern format natively, per the project rule.
      */
     void __fastcall hkAreaLoadTextures(void* area, void* edx, const void* mtexData, uint32_t mtexSize)
     {
@@ -45,7 +45,7 @@ namespace
             {
                 for (uint32_t fdid : t->texCache.mdid)
                 {
-                    const char* p = wxl_adt::ResolveTexture(fdid);
+                    const char* p = wxl_modern_adt::ResolveTexture(fdid);
                     const char* s = p ? p : ""; // unresolved -> empty name -> client renders green
                     t->texCache.texNameBlob.insert(t->texCache.texNameBlob.end(), s, s + std::strlen(s) + 1);
                 }
@@ -58,10 +58,10 @@ namespace
     }
 
     /**
-     * @brief Detours CMap::LoadTerrainTexture -- the per-slot loader (slot[1]=Load(slot[0])).
+     * @brief Detours the terrain per-slot texture loader (slot[1]=Load(slot[0])).
      *
      * For a split tile the slot name is already a fully-resolved client path (set above), so it is
-     * opened as-is via CMap::LoadTexture, bypassing the stock "_s.blp" suffix rewrite that assumes the
+     * opened as-is via the by-name map texture loader, bypassing the stock "_s.blp" suffix rewrite that assumes the
      * legacy base/diffuse+specular naming. An empty (unresolved) name yields a null handle, which the
      * client draws as the green missing-texture placeholder -- never fatal.
      */
@@ -97,7 +97,7 @@ namespace
     /**
      * @brief Lazily builds a tile's per-texture height slots (MTXP params + "_h" texture handles).
      *
-     * Legion semantics (FUN_00ca1272 / FUN_00c9c7b8): record i = MTXP[i] when present, else {MTXF[i]
+     * Modern semantics: record i = MTXP[i] when present, else {MTXF[i]
      * flags, scale 0, offset 1}; flag 0x1 or default {0,1} params degrade to the solid white height
      * (weight = plain alpha). Otherwise the "_h" texture resolves by MHID FileDataID (TextureFilePath.
      * db2) or the "<diffuse>_h.blp" name, created through the by-name map texture loader (content
@@ -129,19 +129,19 @@ namespace
                 if (t.height.mtxfData && (i + 1) * 4u <= t.height.mtxfSize) flags = Rd32(t.height.mtxfData + i * 4u);
                 hs.scale = 0.0f; hs.offset = 1.0f;
             }
-            hs.exp = static_cast<uint8_t>((flags >> 4) & 0xFu); // UV-tiling exponent (Legion FUN_00c9e1ef)
+            hs.exp = static_cast<uint8_t>((flags >> 4) & 0xFu); // UV-tiling exponent (modern semantics)
             if ((flags & 0x1u) != 0 ||                       // "no _s/_h variants exist"
-                (hs.scale == 0.0f && hs.offset == 1.0f))     // default params -> white (Legion-exact)
+                (hs.scale == 0.0f && hs.offset == 1.0f))     // default params -> white (matches modern semantics)
             {
                 ++white;
                 continue;
             }
 
-            // Resolve the "_h" file: FileDataID first (Legion 8.1+ MHID), then the name convention.
+            // Resolve the "_h" file: FileDataID first (modern MHID), then the name convention.
             char nameBuf[300];
             const char* path = nullptr;
             if (i < t.height.mhid.size() && t.height.mhid[i])
-                path = wxl_adt::ResolveTexture(t.height.mhid[i]);
+                path = wxl_modern_adt::ResolveTexture(t.height.mhid[i]);
             if (!path)
             {
                 const char* dif = nullptr;
@@ -216,9 +216,9 @@ namespace wxl::runtime::adtsplit::detail
 {
     bool InstallTextures()
     {
-        const bool a = wxl_adt::HookAttachByName("Adt.AreaLoadTextures",
+        const bool a = wxl_modern_adt::HookAttachByName("Adt.AreaLoadTextures",
                                                  &hkAreaLoadTextures, &g_origAreaLoadTextures);
-        const bool b = wxl_adt::HookAttachByName("Adt.LoadTerrainTexture",
+        const bool b = wxl_modern_adt::HookAttachByName("Adt.LoadTerrainTexture",
                                                  &hkLoadTerrainTexture, &g_origLoadTerrainTexture);
         return a && b;
     }

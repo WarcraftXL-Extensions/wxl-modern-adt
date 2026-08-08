@@ -61,7 +61,7 @@ namespace
             {
             case FourCC("MCVT"): f.mcvt = payload; break;
             case FourCC("MCCV"): f.mccv = payload; break;
-            case FourCC("MCLV"): f.mclv = payload; break;      // parked (Cata+ baked light)
+            case FourCC("MCLV"): f.mclv = payload; break;      // parked (split-format baked light)
             case FourCC("MCNR"): f.mcnr = payload; break;
             case FourCC("MCLQ"): f.mclq = payload; f.mclqSize = sz; break;
             case FourCC("MCSE"): f.mcse = payload; f.mcseSize = sz; break;
@@ -121,7 +121,7 @@ namespace
         }
     }
 
-    /// Collapses the Cata+ 8x8-bit high-res hole map to the stock 4x4-bit u16 (a low cell is holed when
+    /// Collapses the split-format 8x8-bit high-res hole map to the stock 4x4-bit u16 (a low cell is holed when
     /// ANY of its 2x2 high bits is).
     uint16_t CollapseHoles(uint64_t hi)
     {
@@ -432,8 +432,8 @@ namespace
     /**
      * @brief The whole per-tile parse: indexes the three resident buffers, builds the MCRF concat pool,
      *        fixes the 256 root headers in place, synthesizes MCIN (+ empty top-level chunks for absent
-     *        tables) and patches the root MHDR offsets so the UNCHANGED stock CMapArea::Create wires
-     *        every area field itself.
+     *        tables) and patches the root MHDR offsets so the UNCHANGED stock tile-area create routine
+     *        wires every area field itself.
      * @return false only on catastrophic input (no MVER/MHDR, zero MCNKs).
      */
     bool ParseAndPatch(SplitTile& t)
@@ -506,7 +506,7 @@ namespace
             });
         }
 
-        // --- doodad FileDataID resolution. A Legion+ _obj0 places doodads by FileDataID: the MDDF entry
+        // --- doodad FileDataID resolution. A modern _obj0 places doodads by FileDataID: the MDDF entry
         // flag 0x40 means nameId IS the model's FileDataID and there is no MMDX/MMID name table. Resolve
         // each via ModelFilePath into a synthesized MMDX (paths) + MMID (offsets), rewrite every such
         // entry's nameId to its MMID index and clear the 0x40 flag -- so the stock placement path hands
@@ -538,7 +538,7 @@ namespace
                 if (it != fidToIdx.end()) idx = it->second;
                 else
                 {
-                    const char* path = wxl_adt::ResolveModel(fid);
+                    const char* path = wxl_modern_adt::ResolveModel(fid);
                     if (path && path[0]) { idx = intern(path); ++resolved; }
                     else { if (unresolvedIdx == 0xFFFFFFFFu) unresolvedIdx = intern(""); idx = unresolvedIdx; }
                     fidToIdx.emplace(fid, idx);
@@ -564,9 +564,9 @@ namespace
 
         // --- map-object FileDataID resolution. Same shape as the doodads above, with one hard
         // difference: a doodad whose name does not resolve degrades to the ErrorCube, a MAP OBJECT kills
-        // the client. CMapChunk::CreateRefs hands the ref straight to CMap::CreateMapObjDef ->
-        // CMapObj::Create, which hashes the path immediately -- an absent name faults in SStrHash before
-        // any "file not found" path can run. So a resolved entry is rewritten to an MWID index exactly
+        // the client. The chunk's ref-spawn path hands the ref straight to the map's create-map-object-def
+        // routine, which hashes the path immediately -- an absent name faults in the client's string-hash
+        // lookup before any "file not found" path can run. So a resolved entry is rewritten to an MWID index exactly
         // like a doodad, and an UNRESOLVED entry is left untouched in MODF but struck from every MCRW
         // ref list, which is the only thing that would have spawned it.
         if (modf)
@@ -599,7 +599,7 @@ namespace
                     flags &= ~0x8u; std::memcpy(e + 0x38, &flags, 2);
                     continue;
                 }
-                const char* path = wxl_adt::ResolveModel(fid);
+                const char* path = wxl_modern_adt::ResolveModel(fid);
                 if (path && path[0])
                 {
                     const uint32_t idx = intern(path);
@@ -639,7 +639,7 @@ namespace
         // Modern MH2O flows through after in-place normalization (placement-object resolution + type
         // degradation for ids the loaded LiquidType table lacks); the remaining unguarded stock reader
         // is already neutralized by the liquid-row flag-test patch installed with the world feature.
-        if constexpr (wxl_adt::kEnabled)
+        if constexpr (wxl_modern_adt::kEnabled)
             FixupMh2o(t, mh2o);
 
         // --- strike unresolved map objects from the per-chunk MCRW ref lists. Runs before the MCRF pool
@@ -743,7 +743,7 @@ namespace
         }
 
         // --- synthesize empty top-level chunks for whatever the split trio did not provide;
-        // CMapArea::Create dereferences these eight unconditionally.
+        // the tile-area create routine dereferences these eight unconditionally.
         t.synth.synthEmpty.reserve(8 * 8);
         auto synth = [&](uint32_t tag) -> uint8_t* {
             const size_t at = t.synth.synthEmpty.size();
@@ -778,8 +778,8 @@ namespace
         uint32_t mhdrFlags = Rd32(mhdr);
         mhdrFlags = mfbo ? (mhdrFlags | 0x1u) : (mhdrFlags & ~0x1u);
         Wr32(mhdr, mhdrFlags);
-        // 3.3.5 derives the alpha texture dim as 0x40 >> byte(MHDR+0x30); Cata parks its MAMP amplitude
-        // there. Park the value and zero the byte so the dim stays the stock 64.
+        // The client derives the alpha texture dim as 0x40 >> byte(MHDR+0x30); split content parks its
+        // MAMP amplitude there. Park the value and zero the byte so the dim stays the stock 64.
         if (mhdrSize > 0x30)
         {
             if (mhdr[0x30]) t.mampValue = mhdr[0x30];

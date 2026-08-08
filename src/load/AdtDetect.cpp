@@ -79,7 +79,7 @@ namespace wxl::runtime::adtsplit::detail
         if (split)
         {
             g_statSplitMaps.fetch_add(1, std::memory_order_relaxed);
-            WLOG_INFO("adt-split: map '%s' detected as SPLIT (Cata+ root/_tex0/_obj0)", keyOut.c_str());
+            WLOG_INFO("adt-split: map '%s' detected as SPLIT (root/_tex0/_obj0 layout)", keyOut.c_str());
         }
         return split;
     }

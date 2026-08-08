@@ -1,4 +1,4 @@
-// Native split-ADT reader (Cata+ root/_tex0/_obj0 tiles): public query surface for stats and status.
+// Native split-ADT reader (split root/_tex0/_obj0 tiles): public query surface for stats and status.
 // Copyright (C) 2026 WarcraftXL
 //
 // This program is free software: you can redistribute it and/or modify
@@ -29,19 +29,19 @@ namespace wxl::runtime::adtsplit
         uint32_t splitMapsDetected; ///< maps whose _tex0 probe answered "split"
         uint32_t tilesLoaded;       ///< split tiles that completed their 3-file load
         uint32_t tilesResident;     ///< split tiles currently alive
-        uint32_t chunksFilled;      ///< CMapChunks direct-filled from split buffers
+        uint32_t chunksFilled;      ///< chunk objects direct-filled from split buffers
         uint32_t mcrfBytes;         ///< bytes materialized for the MCRD‖MCRW -> MCRF concat fixups
         uint32_t parkedMtxpTiles;   ///< tiles whose MTXP (height texturing params) is parked
         uint32_t parkedMclvChunks;  ///< chunks whose MCLV (baked light) is parked
         uint32_t parkedHoleChunks;  ///< chunks whose original high-res hole mask is parked
         uint32_t loadFailures;      ///< split loads that fell back / failed to parse
-        uint32_t wdlRead;           ///< Cata+ WDLs read directly into the stock low-detail runtime
+        uint32_t wdlRead;           ///< split WDLs read directly into the stock low-detail runtime
         uint32_t heightTexLoaded;   ///< "_h" height texture handles created for height-blend tiles
         uint32_t doodadModels;      ///< MDDF FileDataIDs resolved into the synthesized MMDX/MMID table
         uint32_t mapObjects;        ///< MODF FileDataIDs resolved into the synthesized MWMO/MWID table
         /// MODF entries whose FileDataID has no ModelFilePath row. Their refs are struck from MCRW
         /// rather than spawned: unlike a doodad (which degrades to the ErrorCube), a map object with an
-        /// unresolvable name faults in SStrHash the moment CMapObj::Create hashes it.
+        /// unresolvable name faults in the client's string-hash path the moment the map-object spawn hashes it.
         uint32_t mapObjectsDropped;
         uint32_t liquidLayers;   ///< MH2O layers normalized for the stock liquid builder
         uint32_t liquidDegraded; ///< layers whose type id the live LiquidType table could not serve
@@ -56,7 +56,7 @@ namespace wxl::runtime::adtsplit
 
     /**
      * @brief Reports the cached split-detection state of the CURRENT map.
-     * @return 1 when the map is split (Cata+ trio), 0 when monolithic, -1 when not yet probed
+     * @return 1 when the map is split (root/_tex0/_obj0 trio), 0 when monolithic, -1 when not yet probed
      *         (no tile of this map has been requested) or no map is loaded.
      */
     int IsSplitMap();
@@ -99,7 +99,7 @@ namespace wxl::runtime::adtsplit
     /** @brief One terrain layer's height-blend inputs, resolved from MTXP + MHID / "_h.blp". */
     struct HeightLayer
     {
-        void*    texture;      ///< CGxTex* "_h" handle; null = use the neutral solid-white texture
+        void*    texture;      ///< GPU texture handle for "_h"; null = use the neutral solid-white texture
         float    heightScale;  ///< MTXP heightScale (0.0 when the record is default/absent)
         float    heightOffset; ///< MTXP heightOffset (1.0 when the record is default/absent)
         uint32_t tilingExp;    ///< MTXP/MTXF flags bits 4..7: layer UV scale divides by (1 << exp)
@@ -131,7 +131,7 @@ namespace wxl::runtime::adtsplit
      * @brief Resolves the height-blend inputs of one layer of a resident split tile.
      *
      * Convenience one-shot form of ResolveHeightTile + GetHeightLayer, for a caller that only needs a
-     * single layer. area is the CMapArea* the drawn chunk belongs to.
+     * single layer. area is the tile-area object the drawn chunk belongs to.
      *
      * @return false when the tile is not a completed split tile or carries no MTXP (caller must run
      *         the untouched stock draw); true with out filled otherwise (texture may be null=white).

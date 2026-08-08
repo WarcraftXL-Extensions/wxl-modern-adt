@@ -17,11 +17,12 @@
 #pragma once
 
 // The reader is split by responsibility (state / detect / parse / async / wdl / texture) but is ONE
-// subsystem: every stage mutates the same per-tile SplitTile record, keyed by CMapArea* in one map.
+// subsystem: every stage mutates the same per-tile SplitTile record, keyed by the tile-area object in
+// one map.
 // That model, the raw-byte helpers, the by-address native shims, and the telemetry counters live here
 // (state defined once in AdtState.cpp) so each stage TU shares one view of a tile's lifetime.
 
-#include "ExtensionApi.hpp"
+#include "../ExtensionApi.hpp"
 
 #include "game/Binding.hpp"
 #include "offsets/engine/Io.hpp"
@@ -189,7 +190,7 @@ namespace wxl::runtime::adtsplit::detail
         uint8_t* mcrf = nullptr;
         uint32_t nDoodadRefs = 0;
         uint32_t nMapObjRefs = 0;
-        // parked (no 3.3.5 runtime home; retained for later features)
+        // parked (no 335 runtime home; retained for later features)
         uint8_t* mclv = nullptr;
         uint64_t hiResHoles = 0;
         bool     hadHiResHoles = false;
@@ -205,7 +206,7 @@ namespace wxl::runtime::adtsplit::detail
     };
 
     /// Synthesized top-level chunks the split trio doesn't ship on its own: MCIN (the stock parser
-    /// still needs it though Cata+ dropped it from disk), the MCRD/MCRW concat pool the direct-filled
+    /// still needs it though split content dropped it from disk), the MCRD/MCRW concat pool the direct-filled
     /// chunks' mcrf aliases into, filler empties for absent tables, and the real MMDX/MMID/MWMO/MWID
     /// name-table chunks synthesized from FileDataID-only doodad/map-object refs.
     struct SynthBlobs
@@ -219,9 +220,9 @@ namespace wxl::runtime::adtsplit::detail
         std::vector<uint8_t> mmdxChunk;  // "MMDX" + NUL-terminated model paths
         std::vector<uint8_t> mmidChunk;  // "MMID" + u32 offsets into the MMDX payload
         // Same treatment for placed map objects: MODF nameIds carry a FileDataID under entry flag 0x8
-        // and a Legion+ _obj0 ships no MWMO/MWID at all. Unlike a doodad, a map object that fails to
-        // resolve is FATAL (the client hashes the name straight away, and CMap::SafeOpen has no
-        // ErrorCube equivalent), so an unresolved entry is instead struck from every MCRW ref list --
+        // and a modern _obj0 ships no MWMO/MWID at all. Unlike a doodad, a map object that fails to
+        // resolve is FATAL (the client hashes the name straight away, and its file-open path has no
+        // fallback equivalent), so an unresolved entry is instead struck from every MCRW ref list --
         // see modfDead below. Nothing is removed from MODF itself: the entry stays, simply unreferenced.
         std::vector<uint8_t> mwmoChunk;  // "MWMO" + NUL-terminated map-object paths
         std::vector<uint8_t> mwidChunk;  // "MWID" + u32 offsets into the MWMO payload
@@ -230,9 +231,9 @@ namespace wxl::runtime::adtsplit::detail
     };
 
     /// Texture FileDataIDs read from _tex0 MDID (diffuse), indexed by MCLY.textureId, and the client
-    /// paths they resolve to. Legion+ tiles carry no MTEX; this is how the terrain layers name their
+    /// paths they resolve to. Modern tiles carry no MTEX; this is how the terrain layers name their
     /// textures. The tex manager detour resolves each through TextureFilePath.db2 into texNameBlob
-    /// (NUL-terminated client paths, in MDID order) and feeds THAT to the stock CMapArea::LoadTextures
+    /// (NUL-terminated client paths, in MDID order) and feeds THAT to the stock tile texture loader
     /// -- the slots then point into this persistent blob for the tile lifetime.
     struct TextureCache
     {
@@ -265,8 +266,8 @@ namespace wxl::runtime::adtsplit::detail
     };
 
     /// Per-tile side record. Owns the _tex0/_obj0 buffers (root is owned by the area at +0x80) and every
-    /// small fixup allocation the direct-filled chunks point at. Lifetime: created in the CMapArea::Load
-    /// detour, released in the CMapArea::destructor detour AFTER the original body -- i.e. after every
+    /// small fixup allocation the direct-filled chunks point at. Lifetime: created in the tile-area load
+    /// detour, released in the tile-area destructor detour AFTER the original body -- i.e. after every
     /// chunk of the tile is already purged, so nothing can dangle.
     struct SplitTile
     {
@@ -276,7 +277,7 @@ namespace wxl::runtime::adtsplit::detail
         char     objName[300] = { 0 };
         uint64_t loadStartMs = 0; // GetTickCount64() at arm time, for the load-duration log
 
-        // root: sequential, solo -- its async is the one CMapArea::Load itself would carry, so it
+        // root: sequential, solo -- its async is the one the tile-area load itself would carry, so it
         // alone still mirrors into area+0x70/+0x6C (the stock purge/cancel path stays untouched for
         // it). _tex0/_obj0 are independent files and load CONCURRENTLY once root completes; only
         // ONE pointer fits in area+0x70 at a time, so `stage` here tracks whichever of the two is
@@ -285,8 +286,8 @@ namespace wxl::runtime::adtsplit::detail
         // purge/cancel path entirely and is retired solely by our own destructor detour.
         //
         // `complete` is what actually gates readiness now that the parse backing it can finish many
-        // frames after area+0x70 goes back to null (see FinalizeTile in AdtSplit.cpp): CMapArea::Update
-        // (hkAreaUpdate) checks it before letting the native body touch area+0x88 (via PrepareChunk) or
+        // frames after area+0x70 goes back to null (see FinalizeTile in AdtSplit.cpp): the tile-area
+        // update (hkAreaUpdate) checks it before letting the native body touch area+0x88 (via PrepareChunk) or
         // read a chunk pointer back out of its own grid, since area+0x70 itself cannot safely be held
         // non-null past a read's real completion -- see UpdateVisibleAsync's doc comment for the
         // AsyncFileReadWait() footgun that ruled that approach out.
@@ -306,7 +307,7 @@ namespace wxl::runtime::adtsplit::detail
         HeightState  height;
 
         // parked tile-level foreigners (no natural group of their own)
-        uint8_t  mampValue = 0; // MHDR+0x30 / MAMP byte (zeroed for 3.3.5)
+        uint8_t  mampValue = 0; // MHDR+0x30 / MAMP byte (zeroed for the client)
         uint32_t mclvChunks = 0, hiResHoleChunks = 0;
 
         // Cross-thread handoff for the background parse (FinalizeTile submits ParseAndPatchGuarded to
@@ -325,7 +326,7 @@ namespace wxl::runtime::adtsplit::detail
 
     // ---------------------------------------------------------------- shared state
     extern std::mutex g_mutex; // guards the two maps below (loads are main-thread; snapshots read them)
-    extern std::unordered_map<void*, std::unique_ptr<SplitTile>> g_tiles;   // key: CMapArea*
+    extern std::unordered_map<void*, std::unique_ptr<SplitTile>> g_tiles;   // key: tile-area object
     extern std::unordered_map<std::string, bool> g_splitMaps;               // key: "<dir>\<name>" prefix
 
     extern std::atomic<uint32_t> g_statSplitMaps, g_statTilesLoaded, g_statTilesResident,

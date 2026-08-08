@@ -1,4 +1,4 @@
-// wxl-adt: the extension-wide service table pointer and hook-install convenience, shared by every
+// wxl-modern-adt: the extension-wide service table pointer and hook-install convenience, shared by every
 // translation unit in this DLL.
 // Copyright (C) 2026 WarcraftXL
 //
@@ -28,12 +28,12 @@
 /// PluginApi.h), so every detour installed later reaches it through this one process-lifetime pointer
 /// rather than threading an `api` parameter through every call in the chain -- including callbacks the
 /// engine itself invokes by address (async completions), which have no parameter list of ours to extend.
-namespace wxl_adt
+namespace wxl_modern_adt
 {
     extern const WXL_Api* g_api;
 
     /// wxl-db2's FileDataID resolver. Fetched lazily rather than at load: extensions load in
-    /// alphabetical folder order (wxl-adt before wxl-db2), so wxl-db2 may not have published it yet
+    /// alphabetical folder order (wxl-modern-adt before wxl-db2), so wxl-db2 may not have published it yet
     /// when this extension's own WXL_Load runs. By the time any real tile load asks for a path, every
     /// extension has finished loading, so a cache-on-first-use is both correct and free afterwards.
     extern const WXL_FdidApi* g_fdid;
@@ -46,7 +46,7 @@ namespace wxl_adt
     }
 
     /// wxl-engine-reforged's background job pool for load-time fixup work. Same lazy-fetch reasoning
-    /// as Fdid() (wxl-adt loads before wxl-engine-reforged alphabetically). A caller that gets null
+    /// as Fdid() (wxl-modern-adt loads before wxl-engine-reforged alphabetically). A caller that gets null
     /// back (extension absent/disabled) falls back to calling its stage1/stage2 inline itself.
     extern const WXL_LoadPoolApi* g_loadPool;
 
@@ -59,7 +59,7 @@ namespace wxl_adt
     }
 
     /// True builds the whole native ADT pipeline in; false is the single point that would leave the
-    /// client on its stock 3.3.5 ADT parser (ex wxl::features::modernADTSupport).
+    /// client on its stock 335 ADT parser (ex wxl::features::modernADTSupport).
     inline constexpr bool kEnabled = true;
 
     /// Model FileDataID (MDDF/MODF) -> backslash path, or null when unresolved (including "wxl-db2
@@ -115,7 +115,7 @@ namespace wxl_adt
 
     inline bool ConfigRaw(const char* name, char* buf, size_t cap)
     {
-        return wxl::ext::config::Raw(name, buf, cap, "Extensions\\wxl-adt\\wxl-adt.cfg");
+        return wxl::ext::config::Raw(name, buf, cap, "Extensions\\wxl-modern-adt\\wxl-modern-adt.cfg");
     }
 }
 
@@ -123,8 +123,8 @@ namespace wxl_adt
 // its own doc comment) -- an extension has no such object file, so these route the same call-site
 // syntax through WXL_Api::Log instead. Not namespaced: WLOG_* is meant to read as a bare keyword at
 // every call site, exactly like the core's own.
-#define WLOG_TRACE(...) ::wxl_adt::g_api->Log(WXL_LOG_TRACE, "wxl-adt", __VA_ARGS__)
-#define WLOG_DEBUG(...) ::wxl_adt::g_api->Log(WXL_LOG_DEBUG, "wxl-adt", __VA_ARGS__)
-#define WLOG_INFO(...)  ::wxl_adt::g_api->Log(WXL_LOG_INFO,  "wxl-adt", __VA_ARGS__)
-#define WLOG_WARN(...)  ::wxl_adt::g_api->Log(WXL_LOG_WARN,  "wxl-adt", __VA_ARGS__)
-#define WLOG_ERROR(...) ::wxl_adt::g_api->Log(WXL_LOG_ERROR, "wxl-adt", __VA_ARGS__)
+#define WLOG_TRACE(...) ::wxl_modern_adt::g_api->Log(WXL_LOG_TRACE, "wxl-modern-adt", __VA_ARGS__)
+#define WLOG_DEBUG(...) ::wxl_modern_adt::g_api->Log(WXL_LOG_DEBUG, "wxl-modern-adt", __VA_ARGS__)
+#define WLOG_INFO(...)  ::wxl_modern_adt::g_api->Log(WXL_LOG_INFO,  "wxl-modern-adt", __VA_ARGS__)
+#define WLOG_WARN(...)  ::wxl_modern_adt::g_api->Log(WXL_LOG_WARN,  "wxl-modern-adt", __VA_ARGS__)
+#define WLOG_ERROR(...) ::wxl_modern_adt::g_api->Log(WXL_LOG_ERROR, "wxl-modern-adt", __VA_ARGS__)
