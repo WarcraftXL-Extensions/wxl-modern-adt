@@ -77,7 +77,8 @@ namespace
     /// un-holed cell). `mahoData` may be null (no holes -> full 0xC00 budget, like stock).
     void FillAreaLow(void* obj, uint32_t col, uint32_t row, uint8_t* mareData, const uint8_t* mahoData)
     {
-        At<uint8_t*>(obj, 0x44) = mareData;
+        auto* a = static_cast<adt::AreaLow*>(obj);
+        a->mareData = reinterpret_cast<uint32_t>(mareData);
 
         // native: psVar9 = (short*)(obj+0x44) + 2, reads [-2..+2] over 0x6D iterations = 545 s16
         const int16_t* hp = reinterpret_cast<const int16_t*>(mareData);
@@ -89,42 +90,42 @@ namespace
             if (v < mn) mn = v;
         }
 
-        At<int32_t>(obj, 0x38) = static_cast<int32_t>(col);
-        At<int32_t>(obj, 0x3C) = static_cast<int32_t>(row);
+        a->col = static_cast<int32_t>(col);
+        a->row = static_cast<int32_t>(row);
         // native literals: 33.333332 (= tileSize/16), 17066.666 (grid origin), 533.3333 (tile size)
         const float x = -(static_cast<float>(row * 16u) * 33.333332f) + 17066.666f;
         const float y = -(static_cast<float>(col * 16u) * 33.333332f) + 17066.666f;
-        At<float>(obj, 0x2C) = x;
-        At<float>(obj, 0x10) = x;
-        At<float>(obj, 0x30) = y;
-        At<float>(obj, 0x14) = y;
-        At<float>(obj, 0x18) = static_cast<float>(mx);
-        At<float>(obj, 0x04) = x - 533.3333f;
-        At<float>(obj, 0x08) = y - 533.3333f;
-        At<float>(obj, 0x0C) = static_cast<float>(mn);
-        At<float>(obj, 0x1C) = (At<float>(obj, 0x10) + At<float>(obj, 0x04)) * 0.5f;
-        At<float>(obj, 0x20) = (At<float>(obj, 0x08) + At<float>(obj, 0x14)) * 0.5f;
-        At<float>(obj, 0x24) = (At<float>(obj, 0x0C) + At<float>(obj, 0x18)) * 0.5f;
-        const float dx = At<float>(obj, 0x10) - At<float>(obj, 0x1C);
-        const float dy = At<float>(obj, 0x14) - At<float>(obj, 0x20);
-        const float dz = At<float>(obj, 0x18) - At<float>(obj, 0x24);
-        At<float>(obj, 0x28) = std::sqrt(dz * dz + dy * dy + dx * dx);
+        a->originX = x;
+        a->maxX    = x;
+        a->originY = y;
+        a->maxY    = y;
+        a->maxZ    = static_cast<float>(mx);
+        a->minX    = x - 533.3333f;
+        a->minY    = y - 533.3333f;
+        a->minZ    = static_cast<float>(mn);
+        a->centerX = (a->maxX + a->minX) * 0.5f;
+        a->centerY = (a->minY + a->maxY) * 0.5f;
+        a->centerZ = (a->minZ + a->maxZ) * 0.5f;
+        const float dx = a->maxX - a->centerX;
+        const float dy = a->maxY - a->centerY;
+        const float dz = a->maxZ - a->centerZ;
+        a->radius = std::sqrt(dz * dz + dy * dy + dx * dx);
 
         if (mahoData)
         {
-            At<const uint8_t*>(obj, 0x48) = mahoData;
+            a->mahoData = reinterpret_cast<uint32_t>(mahoData);
             uint32_t budget = 0;
             const uint16_t* masks = reinterpret_cast<const uint16_t*>(mahoData);
             for (uint32_t m = 0; m < 16; ++m)
                 for (uint32_t bit = 0; bit < 16; ++bit)
                     if ((masks[m] & (1u << bit)) == 0)
                         budget += 0xC;
-            At<uint32_t>(obj, 0x40) = budget;
+            a->renderBudget = budget;
         }
         else
         {
-            At<uint32_t>(obj, 0x48) = 0;
-            At<uint32_t>(obj, 0x40) = 0xC00; // 16x16 cells x 0xC, no holes
+            a->mahoData     = 0;
+            a->renderBudget = 0xC00; // 16x16 cells x 0xC, no holes
         }
     }
 
@@ -285,6 +286,6 @@ namespace wxl::runtime::adtsplit::detail
 {
     bool InstallWdl()
     {
-        return wxl_adt::HookAttach("AdtSplit_LoadWdl", adt::kLoadWdl, &hkLoadWdl, &g_origLoadWdl);
+        return wxl_adt::HookAttachByName("Adt.LoadWdl", &hkLoadWdl, &g_origLoadWdl);
     }
 }

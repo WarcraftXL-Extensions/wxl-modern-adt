@@ -29,6 +29,7 @@
 // split-tile texture manager + height slots in AdtTexture.
 
 #include "engine/events/Event.hpp"
+#include "game/Loading.hpp"
 #include "AdtSplit.hpp"
 #include "AdtSplitInternal.hpp"
 
@@ -47,6 +48,7 @@ namespace
     adt::TileAreaLoadFn           g_origTileAreaLoad    = nullptr;
     adt::ChunkProcessIffChunksFn  g_origProcessIff      = nullptr;
     adt::TileAreaDestroyFn        g_origTileAreaDestroy = nullptr;
+    adt::Map_AreaUpdateFn         g_origAreaUpdate      = nullptr;
 
     // ---------------------------------------------------------------- the async chain
     void __cdecl SplitTexComplete(void* areaCtx); // fwd
@@ -55,14 +57,19 @@ namespace
     /**
      * @brief Keeps area+0x70/+0x6C mirroring whichever of the concurrent _tex0/_obj0 reads is still
      *        genuinely outstanding (root uses its own, simpler, always-mirrored path -- see
-     *        hkTileAreaLoad/SplitRootComplete).
+     *        hkTileAreaLoad/SplitRootComplete). Once both are done the field is cleared to null.
      *
-     * Confirmed by RE (this session): CMap__PreUpdateAreas reads area+0x70 every frame and treats a
-     * null value as "this tile is not loading" -- both for an out-of-rect purge-eligibility check and
-     * for a "ready to build chunks now" gate. Only one CAsyncObject* fits in that field, so the two
-     * concurrent reads take turns occupying it: whichever is still pending stays mirrored; once both
-     * are done the field is cleared (by FinalizeTile, after the parse, matching the native ordering
-     * the single-read design already relied on for its last stage).
+     * DO NOT "fix" the CMapArea::PrepareChunk null-deref (area+0x88 not populated yet when the
+     * background parse hasn't finished) by parking some already-completed async object here instead
+     * of null -- that was tried and reverted. area+0x70 is not a passive marker to the native engine:
+     * CMap__PreUpdateAreas also calls AsyncFileReadWait() on it for close-range tiles, and that
+     * function keeps a single global reentrancy guard (s_waiting) that it only decrements on its
+     * normal in-flight path -- handed an object whose completion callback already ran, it takes the
+     * "already handled" early-return instead, which never decrements the guard, so the NEXT tile's
+     * AsyncFileReadWait() anywhere hits its "s_waiting != FALSE" fatal assert. Clearing to null the
+     * instant both reads finish is what the native engine expects; the tile-not-ready-yet window this
+     * opens (TileAreaCreate now runs later, once the background parse drains) is instead closed by
+     * hkAreaUpdate gating on SplitTile::complete before touching area+0x88 at all.
      */
     void UpdateVisibleAsync(SplitTile& t)
     {
@@ -71,8 +78,8 @@ namespace
         else if (t.objAsync) { visible = t.objAsync; t.stage = Stage::Obj; }
         else                 { visible = nullptr;     t.stage = Stage::Done; }
 
-        At<void*>(t.area, adt::kOffTileAsyncRead)  = visible;
-        At<void*>(t.area, adt::kOffTileFileHandle) = visible ? At<void*>(visible, wld::kOffAsyncFile) : nullptr;
+        wxl::game::world::SetTileAsyncRead(t.area, visible);
+        wxl::game::world::SetTileFileHandle(t.area, visible ? At<void*>(visible, wld::kOffAsyncFile) : nullptr);
     }
 
     /**
@@ -112,14 +119,16 @@ namespace
     }
 
     /**
-     * @brief Final step, on the main thread in the exact slot the stock parser would run: parse + patch,
-     *        then hand the area to the UNCHANGED stock CMapArea::Create, then replicate the native
-     *        completion epilogue (async retire, zero +0x70/+0x6C).
+     * @brief Everything FinalizeTile does once the parse result is known: publish it (t.complete),
+     *        hand the area to the UNCHANGED stock CMapArea::Create, retire root's async, log/emit.
+     *
+     * Runs on the main thread ONLY -- TileAreaCreate walks/builds the chunk grid the render loop reads,
+     * so it must never run anywhere else. Called either straight from FinalizeTile (pool absent) or
+     * from Stage2Finalize once the background parse (if any) has completed.
      */
-    void FinalizeTile(SplitTile& t)
+    void FinalizeTileTail(SplitTile& t, bool parsed)
     {
         void* area = t.area;
-        const bool parsed = ParseAndPatchGuarded(&t);
         if (!parsed)
         {
             g_statFailures.fetch_add(1, std::memory_order_relaxed);
@@ -130,8 +139,8 @@ namespace
         wxl::game::Native<adt::TileAreaCreateFn>(adt::kTileAreaCreate)(area, nullptr);
 
         if (t.curAsync) { AsyncRetire(t.curAsync); t.curAsync = nullptr; } // root, if still tracked
-        At<void*>(area, adt::kOffTileAsyncRead)  = nullptr;
-        At<void*>(area, adt::kOffTileFileHandle) = nullptr;
+        wxl::game::world::SetTileAsyncRead(area, nullptr);
+        wxl::game::world::SetTileFileHandle(area, nullptr);
         t.stage = Stage::Done;
 
         if (parsed)
@@ -151,6 +160,69 @@ namespace
     }
 
     /**
+     * @brief Background job context for one tile's parse. `tile` is only safe to use from Stage1Parse:
+     *        hkTileAreaDestroy's wait on SplitTile::parseDone guarantees the tile cannot be freed while
+     *        stage1 still holds it, but gives NO such guarantee for stage2 -- a purge can land between
+     *        stage1 finishing and stage2's drain turn, so Stage2Finalize re-resolves the tile from
+     *        `area` instead of trusting this pointer (see SplitTile::parsing in AdtSplitInternal.hpp).
+     */
+    struct FinalizeCtx
+    {
+        SplitTile* tile;
+        void*      area;
+        bool       parsed = false;
+    };
+
+    /// Runs on a wxl.loadpool worker thread (or inline, see FinalizeTile). The only background access
+    /// to `t`'s contents; clears `parsing` itself, on this thread, the instant it is done -- see the
+    /// field's own doc comment for why stage2 must not be the one clearing it.
+    void __cdecl Stage1Parse(void* argRaw)
+    {
+        auto* ctx = static_cast<FinalizeCtx*>(argRaw);
+        SplitTile& t = *ctx->tile;
+        ctx->parsed = ParseAndPatchGuarded(&t);
+        {
+            std::lock_guard<std::mutex> lock(t.parseMutex);
+            t.parsing = false;
+        }
+        t.parseDone.notify_all();
+    }
+
+    /// Runs on the main thread (the wxl.loadpool per-frame drain, or inline -- see FinalizeTile). Never
+    /// dereferences ctx->tile: a purge may have already freed it by the time this runs, so the tile is
+    /// re-resolved from ctx->area under g_mutex, exactly like every other lookup in this file. A miss
+    /// means hkTileAreaDestroy already ran and did its own cleanup; there is nothing left to finalize.
+    void __cdecl Stage2Finalize(void* argRaw)
+    {
+        std::unique_ptr<FinalizeCtx> ctx(static_cast<FinalizeCtx*>(argRaw));
+        if (SplitTile* t = FindTileBrief(ctx->area))
+            FinalizeTileTail(*t, ctx->parsed);
+    }
+
+    /**
+     * @brief Queues the tile's parse on wxl.loadpool, publishing the result on the main thread once
+     *        both the parse and its finalize tail complete. Falls back to running both inline,
+     *        synchronously, on the calling thread when the extension is not loaded -- WXL_LoadPoolApi's
+     *        own Submit already does this when the pool itself is merely disabled, so this is only for
+     *        "the interface was never published at all".
+     */
+    void FinalizeTile(SplitTile& t)
+    {
+        {
+            std::lock_guard<std::mutex> lock(t.parseMutex);
+            t.parsing = true;
+        }
+        auto* ctx = new FinalizeCtx{ &t, t.area, false };
+        if (const WXL_LoadPoolApi* pool = wxl_adt::LoadPool())
+            pool->Submit(&Stage1Parse, &Stage2Finalize, ctx);
+        else
+        {
+            Stage1Parse(ctx);
+            Stage2Finalize(ctx);
+        }
+    }
+
+    /**
      * @brief Main-thread completion for root's read (installed as async+0x10, invoked by the stock
      *        drain as callback(ctx=area)).
      *
@@ -158,7 +230,8 @@ namespace
      * still occupies area+0x70/+0x6C), then arms _tex0 and _obj0 CONCURRENTLY -- they're independent
      * files with no ordering constraint between them, unlike root which must resolve first (its
      * filename is the tile's own; tex/obj's names are only known once split-ness is confirmed). A tile
-     * with neither sibling still finalizes immediately, same as before.
+     * with neither sibling still finalizes the same way, through FinalizeTile (see its own doc comment
+     * for why the actual TileAreaCreate call is no longer guaranteed to happen in this same frame).
      */
     void __cdecl SplitRootComplete(void* areaCtx)
     {
@@ -166,8 +239,8 @@ namespace
         if (!t) return;
 
         if (t->curAsync) { AsyncRetire(t->curAsync); t->curAsync = nullptr; } // closes root file
-        At<void*>(t->area, adt::kOffTileAsyncRead)  = nullptr;
-        At<void*>(t->area, adt::kOffTileFileHandle) = nullptr;
+        wxl::game::world::SetTileAsyncRead(t->area, nullptr);
+        wxl::game::world::SetTileFileHandle(t->area, nullptr);
 
         const bool texArmed = StartStage(*t, Stage::Tex);
         const bool objArmed = StartStage(*t, Stage::Obj);
@@ -235,8 +308,8 @@ namespace
                     {
                         auto tile = std::make_unique<SplitTile>();
                         tile->area        = area;
-                        tile->tileFirst   = At<int>(area, adt::kOffTileIdxFirst);
-                        tile->tileSecond  = At<int>(area, adt::kOffTileIdxSecond);
+                        tile->tileFirst   = static_cast<const adt::TileArea*>(area)->tileFirst;
+                        tile->tileSecond  = static_cast<const adt::TileArea*>(area)->tileSecond;
                         tile->loadStartMs = GetTickCount64();
                         const size_t base = std::strlen(filename) - 4;
                         std::snprintf(tile->texName, sizeof tile->texName, "%.*s_tex0.adt",
@@ -254,10 +327,10 @@ namespace
                         At<void*>(async, wld::kOffAsyncCtx)      = area;
                         At<void*>(async, wld::kOffAsyncCallback) = reinterpret_cast<void*>(&SplitRootComplete);
 
-                        At<void*>(area, adt::kOffTileFileHandle)   = file;
-                        At<uint32_t>(area, adt::kOffTileFileSize)  = size;
-                        At<void*>(area, adt::kOffTileFileBuffer)   = buf;
-                        At<void*>(area, adt::kOffTileAsyncRead)    = async;
+                        wxl::game::world::SetTileFileHandle(area, file);
+                        wxl::game::world::SetTileFileSize(area, size);
+                        wxl::game::world::SetTileFileBuffer(area, buf);
+                        wxl::game::world::SetTileAsyncRead(area, async);
                         {
                             std::lock_guard<std::mutex> lock(g_mutex);
                             // Records are keyed by the loading tile object, and that address is
@@ -303,9 +376,11 @@ namespace
             return;
         }
 
+        auto* mc = static_cast<adt::MapChunk*>(chunk);
+
         // chunk -> owning area, the engine's own link arithmetic: *((link & ~1) + 8)
         void* area = nullptr;
-        const uint32_t link = At<uint32_t>(chunk, adt::kOffChunkTexOwnerSrc);
+        const uint32_t link = mc->texOwnerSrc;
         if (link != 0 && (link & 1u) == 0)
             area = *reinterpret_cast<void**>(static_cast<uintptr_t>(link) + 8);
 
@@ -316,10 +391,10 @@ namespace
             SplitTile* t = FindTileLocked(area);
             if (t && t->complete)
             {
-                const int lx = At<int>(chunk, adt::kOffMapChunkIndexX);
-                const int ly = At<int>(chunk, adt::kOffMapChunkIndexY);
+                const int lx = mc->indexX;
+                const int ly = mc->indexY;
                 const uint32_t idx = static_cast<uint32_t>(ly) * 16u + static_cast<uint32_t>(lx);
-                uint8_t* raw = At<uint8_t*>(chunk, adt::kOffChunkRawMcnk);
+                auto* raw = reinterpret_cast<uint8_t*>(mc->rawMcnk);
                 if (idx < 256 && t->chunks[idx].rootMcnkHdr == raw)
                     f = &t->chunks[idx];
                 else
@@ -333,17 +408,16 @@ namespace
         }
 
         (void)firstBuild;
-        uint8_t* raw = At<uint8_t*>(chunk, adt::kOffChunkRawMcnk);
-        At<void*>(chunk, adt::kOffChunkMcnkHeader) = raw + 8;                 // 0x80-byte SMChunk header
-        At<void*>(chunk, adt::kOffChunkMcvt) = f->mcvt;
-        At<void*>(chunk, adt::kOffChunkMccv) = f->mccv;
-        At<void*>(chunk, adt::kOffChunkMcnr) = f->mcnr;
-        At<void*>(chunk, adt::kOffChunkMcsh) = f->mcsh;
-        At<void*>(chunk, adt::kOffChunkMcly) = f->mcly;
-        At<void*>(chunk, adt::kOffChunkMcal) = f->mcal;
-        At<void*>(chunk, adt::kOffChunkMcrf) = f->mcrf;
-        At<void*>(chunk, adt::kOffChunkMclq) = (f->mclq && f->mclqSize) ? f->mclq : nullptr;
-        At<void*>(chunk, adt::kOffChunkMcse) = (f->mcse && f->mcseSize >= 0x1C) ? f->mcse : nullptr;
+        mc->mcnkHeader = mc->rawMcnk + 8;                                     // 0x80-byte SMChunk header
+        mc->mcvt = reinterpret_cast<uint32_t>(f->mcvt);
+        mc->mccv = reinterpret_cast<uint32_t>(f->mccv);
+        mc->mcnr = reinterpret_cast<uint32_t>(f->mcnr);
+        mc->mcsh = reinterpret_cast<uint32_t>(f->mcsh);
+        mc->mcly = reinterpret_cast<uint32_t>(f->mcly);
+        mc->mcal = reinterpret_cast<uint32_t>(f->mcal);
+        mc->mcrf = reinterpret_cast<uint32_t>(f->mcrf);
+        mc->mclq = reinterpret_cast<uint32_t>((f->mclq && f->mclqSize) ? f->mclq : nullptr);
+        mc->mcse = reinterpret_cast<uint32_t>((f->mcse && f->mcseSize >= 0x1C) ? f->mcse : nullptr);
         g_statChunksFilled.fetch_add(1, std::memory_order_relaxed);
     }
 
@@ -376,13 +450,24 @@ namespace
             }
         }
 
+        if (t)
+        {
+            // A background parse (FinalizeTile's pool submission) may still be running against this
+            // tile's buffers -- the ONLY thing that can still touch `t` from another thread. Wait for
+            // it here, before touching or freeing anything below. Cleared by Stage1Parse itself, on the
+            // worker thread, the instant ParseAndPatchGuarded returns -- never by stage2 (which runs on
+            // this same main thread and would deadlock this wait if it were the one clearing it).
+            std::unique_lock<std::mutex> lock(t->parseMutex);
+            t->parseDone.wait(lock, [&] { return !t->parsing; });
+        }
+
         bool freeRootAfter = false;
         if (t)
         {
             if (!t->complete)
             {
                 const bool deferredCancel =
-                    At<void*>(area, adt::kOffTileFileBuffer) == nullptr && t->buffers.rootBuf != nullptr;
+                    wxl::game::world::TileFileBuffer(area) == nullptr && t->buffers.rootBuf != nullptr;
                 if (deferredCancel)
                 {
                     if (t->stage == Stage::Tex)      t->buffers.texOwned = false; // deferred cleanup frees it
@@ -394,7 +479,7 @@ namespace
             // cancelled by the stock purge path (pending reads null then) -- retire it ourselves only
             // if the stock path did not already take it, to avoid a double AsyncRetire on the same
             // object.
-            void* pending = At<void*>(area, adt::kOffTileAsyncRead);
+            void* pending = wxl::game::world::TileAsyncRead(area);
             if (pending)
             {
                 if      (pending == t->curAsync) t->curAsync = nullptr;
@@ -408,8 +493,8 @@ namespace
             if (t->curAsync) { AsyncRetire(t->curAsync); t->curAsync = nullptr; }
             if (t->texAsync) { AsyncRetire(t->texAsync); t->texAsync = nullptr; }
             if (t->objAsync) { AsyncRetire(t->objAsync); t->objAsync = nullptr; }
-            At<void*>(area, adt::kOffTileAsyncRead)  = nullptr;
-            At<void*>(area, adt::kOffTileFileHandle) = nullptr;
+            wxl::game::world::SetTileAsyncRead(area, nullptr);
+            wxl::game::world::SetTileFileHandle(area, nullptr);
         }
 
         g_origTileAreaDestroy(area);
@@ -427,6 +512,35 @@ namespace
             g_statTilesResident.fetch_sub(1, std::memory_order_relaxed);
         }
     }
+
+    /**
+     * @brief Detours CMapArea::Update -- the true readiness gate for a split tile's chunk grid.
+     *
+     * area+0x70 == null is the only signal CMap::PreUpdateAreas uses before calling into
+     * CMapArea::Update, and it goes null the moment both _tex0/_obj0 reads finish, not once the
+     * (now-backgrounded) parse and its TileAreaCreate call have actually run -- see
+     * UpdateVisibleAsync's doc comment for why area+0x70 itself can't be the thing held back instead.
+     * Update's own body has at least two separate places that assume a grid slot, once built, is a
+     * valid chunk pointer -- PrepareChunk's first read is area+0x88 (the MCIN pointer only
+     * TileAreaCreate ever writes), and a second, unguarded step further down reads the SAME pointer
+     * back out of the grid for a per-chunk visibility check with no null check of its own (RE-confirmed
+     * this session, off two real crash dumps -- gating PrepareChunk alone left this second one open).
+     * Update is its only caller, so skipping the whole call for a managed tile that isn't `complete`
+     * yet is the one guard that actually covers every internal consumer: the area's own +0xBC grid
+     * simply stays at all-zero for one more frame, exactly as if nothing in view needed building yet,
+     * and CMap::PreUpdateAreas retries it next frame. Non-split areas and already-complete tiles run
+     * the untouched original body.
+     */
+    void __fastcall hkAreaUpdate(void* area, void* edx, int buildFlag, uint32_t* bounds)
+    {
+        // Fast path: same reasoning as hkProcessIffChunks -- with no split tile resident (every
+        // classic 3.3.5 map, always) this adds only one relaxed atomic load to the per-frame walk.
+        if (g_statTilesResident.load(std::memory_order_relaxed) != 0)
+        {
+            if (SplitTile* t = FindTileBrief(area); t && !t->complete) return;
+        }
+        g_origAreaUpdate(area, edx, buildFlag, bounds);
+    }
 }
 
 namespace wxl::runtime::adtsplit::detail
@@ -437,12 +551,10 @@ namespace wxl::runtime::adtsplit::detail
      */
     bool InstallAdtSplit()
     {
-        wxl_adt::HookAttach("AdtSplit_TileAreaLoad", adt::kTileAreaLoad,
-                            &hkTileAreaLoad, &g_origTileAreaLoad);
-        wxl_adt::HookAttach("AdtSplit_ProcessIffChunks", adt::kChunkProcessIffChunks,
-                            &hkProcessIffChunks, &g_origProcessIff);
-        wxl_adt::HookAttach("AdtSplit_TileAreaDestroy", adt::kTileAreaDestroy,
-                            &hkTileAreaDestroy, &g_origTileAreaDestroy);
+        wxl_adt::HookAttachByName("Adt.TileAreaLoad", &hkTileAreaLoad, &g_origTileAreaLoad);
+        wxl_adt::HookAttachByName("Adt.ProcessIffChunks", &hkProcessIffChunks, &g_origProcessIff);
+        wxl_adt::HookAttachByName("Adt.TileAreaDestroy", &hkTileAreaDestroy, &g_origTileAreaDestroy);
+        wxl_adt::HookAttachByName("Adt.AreaUpdate", &hkAreaUpdate, &g_origAreaUpdate);
         InstallWdl();
         InstallTextures();
         return true;

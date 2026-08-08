@@ -7,4 +7,5 @@ namespace wxl_adt
 {
     const WXL_Api* g_api = nullptr;
     const WXL_FdidApi* g_fdid = nullptr;
+    const WXL_LoadPoolApi* g_loadPool = nullptr;
 }

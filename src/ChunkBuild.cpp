@@ -42,8 +42,8 @@ namespace
     {
         g_origChunkBuild(chunk, edx, rawMcnk, param2);
         uint32_t layers = 0;
-        void* header = static_cast<adt::MapChunk*>(chunk)->mcnkHeader;
-        if (header) layers = static_cast<adt::McnkHeader*>(header)->nLayers;
+        auto* header = reinterpret_cast<adt::McnkHeader*>(static_cast<adt::MapChunk*>(chunk)->mcnkHeader);
+        if (header) layers = header->nLayers;
         ev::AdtChunkArgs a{ chunk, layers };
         wxl_adt::g_api->Emit(uint32_t(ev::Event::OnAdtChunkBuild), &a);
     }
@@ -53,7 +53,7 @@ namespace wxl_adt
 {
     bool InstallChunkBuild()
     {
-        HookAttach("ChunkBuild", adt::kChunkBuild, &hkChunkBuild, &g_origChunkBuild);
+        HookAttachByName("Adt.ChunkBuild", &hkChunkBuild, &g_origChunkBuild);
         return true;
     }
 }

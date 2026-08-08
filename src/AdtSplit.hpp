@@ -94,6 +94,8 @@ namespace wxl::runtime::adtsplit
 
     // --- height-blend data surface (consumed by features/adtsplit/HeightBlend.cpp, draw thread) ---
 
+    namespace detail { struct SplitTile; } // opaque here; see ResolveHeightTile
+
     /** @brief One terrain layer's height-blend inputs, resolved from MTXP + MHID / "_h.blp". */
     struct HeightLayer
     {
@@ -104,14 +106,32 @@ namespace wxl::runtime::adtsplit
     };
 
     /**
+     * @brief Resolves `area`'s split-tile height record once, for reuse across one chunk draw's
+     *        per-layer GetHeightLayer calls -- the single-shot overload below would otherwise redo
+     *        the tile-registry lock and hash lookup for the very same tile once per layer (up to 4x
+     *        per chunk, every frame the chunk is drawn). Also builds the tile's per-texture height
+     *        slot table on first use per tile (MTXP record, or fallback {MTXF flags, 0, 1}; a
+     *        non-default record without flag 0x1 resolves its "_h" texture via MHID FileDataID or
+     *        the "<diffuse>_h.blp" name). Must be called on the main/draw thread.
+     *
+     * @return an opaque handle for the GetHeightLayer(handle, ...) overload, or null when `area` is
+     *         not a completed split tile carrying MTXP (caller must run the untouched stock draw).
+     */
+    detail::SplitTile* ResolveHeightTile(void* area);
+
+    /**
+     * @brief Resolves one layer's height-blend inputs from a handle already returned by
+     *        ResolveHeightTile. No locking, no lookup -- safe to call once per layer of the chunk the
+     *        handle was resolved for.
+     * @param textureId  the layer record's MCLY.textureId (index into the tile's texture set).
+     */
+    void GetHeightLayer(detail::SplitTile* tile, uint32_t textureId, HeightLayer& out);
+
+    /**
      * @brief Resolves the height-blend inputs of one layer of a resident split tile.
      *
-     * area is the CMapArea* the drawn chunk belongs to; textureId is the layer record's
-     * MCLY.textureId (index into the tile texture set = MTXP/MHID order). On first use per tile the
-     * per-texture slot table is built lazily: MTXP record (fallback {MTXF flags, 0, 1}), and -- for
-     * a non-default record without flag 0x1 -- the "_h" texture created via MHID FileDataID
-     * (fdid::ResolveTexture) or the "<diffuse>_h.blp" name, through the by-name map texture loader.
-     * Must be called on the main/draw thread (same thread class as tile load/teardown).
+     * Convenience one-shot form of ResolveHeightTile + GetHeightLayer, for a caller that only needs a
+     * single layer. area is the CMapArea* the drawn chunk belongs to.
      *
      * @return false when the tile is not a completed split tile or carries no MTXP (caller must run
      *         the untouched stock draw); true with out filled otherwise (texture may be null=white).

@@ -31,6 +31,7 @@
 #include <windows.h>
 
 #include <atomic>
+#include <condition_variable>
 #include <cstdint>
 #include <cstring>
 #include <memory>
@@ -282,6 +283,13 @@ namespace wxl::runtime::adtsplit::detail
         // CURRENTLY mirrored there (updated by UpdateVisibleAsync as each finishes), not a fixed
         // sequential phase. The other -- the one not currently mirrored -- is invisible to the stock
         // purge/cancel path entirely and is retired solely by our own destructor detour.
+        //
+        // `complete` is what actually gates readiness now that the parse backing it can finish many
+        // frames after area+0x70 goes back to null (see FinalizeTile in AdtSplit.cpp): CMapArea::Update
+        // (hkAreaUpdate) checks it before letting the native body touch area+0x88 (via PrepareChunk) or
+        // read a chunk pointer back out of its own grid, since area+0x70 itself cannot safely be held
+        // non-null past a read's real completion -- see UpdateVisibleAsync's doc comment for the
+        // AsyncFileReadWait() footgun that ruled that approach out.
         Stage    stage    = Stage::Root;
         bool     complete = false;
         void*    curAsync = nullptr; // root only
@@ -300,6 +308,19 @@ namespace wxl::runtime::adtsplit::detail
         // parked tile-level foreigners (no natural group of their own)
         uint8_t  mampValue = 0; // MHDR+0x30 / MAMP byte (zeroed for 3.3.5)
         uint32_t mclvChunks = 0, hiResHoleChunks = 0;
+
+        // Cross-thread handoff for the background parse (FinalizeTile submits ParseAndPatchGuarded to
+        // wxl.loadpool's stage1; see AdtSplit.cpp). `parsing` is set true right before submission and
+        // cleared by the worker thread itself the instant ParseAndPatchGuarded returns -- NOT by
+        // stage2, which runs on the main thread and would deadlock hkTileAreaDestroy's wait below if it
+        // were the one clearing it. hkTileAreaDestroy waits on parseDone before touching or freeing
+        // anything the worker could still be writing into; this is the ONLY thing protecting `chunks`/
+        // `synth`/`texCache`/`height` from a purge racing an in-flight parse. g_mutex (below) is a
+        // different lock protecting a different thing -- the g_tiles/g_splitMaps MAP structure, not one
+        // tile's own contents.
+        std::mutex              parseMutex;
+        std::condition_variable parseDone;
+        bool                    parsing = false;
     };
 
     // ---------------------------------------------------------------- shared state

@@ -58,9 +58,6 @@ namespace
     namespace split = wxl::runtime::adtsplit;
     namespace hb    = wxl::features::heightblend;
 
-    template <class T>
-    inline T& At(void* base, size_t off) { return *reinterpret_cast<T*>(static_cast<uint8_t*>(base) + off); }
-
     /// Layer counts the blend is defined for; a single layer has nothing to blend.
     constexpr uint32_t kMinLayers = 2;
     constexpr uint32_t kMaxLayers = 4;
@@ -147,9 +144,10 @@ namespace
         g_activeFlag.store(active, std::memory_order_relaxed);
         if (!active) { g_origDraw(node, edx); return; }
 
-        const uint32_t n     = At<uint8_t>(node, adt::kOffChunkNodeLayerCount);
-        const uint16_t flags = At<uint16_t>(node, adt::kOffChunkNodeFlags);
-        void* mapChunk       = At<void*>(node, adt::kOffChunkNodeChunk);
+        auto* rn = static_cast<adt::RenderNode*>(node);
+        const uint32_t n     = rn->nodeLayerCount;
+        const uint16_t flags = rn->nodeFlags;
+        auto* mapChunk       = reinterpret_cast<adt::MapChunk*>(rn->nodeChunk);
         if (n < kMinLayers || n > kMaxLayers || (flags & 0x4u) != 0 || !mapChunk)
         {
             g_origDraw(node, edx); // one layer, or a reflected layer: nothing to blend
@@ -158,10 +156,16 @@ namespace
 
         // chunk -> owning tile, through the same link the split fill seam walks
         void* area = nullptr;
-        const uint32_t link = At<uint32_t>(mapChunk, adt::kOffChunkTexOwnerSrc);
+        const uint32_t link = mapChunk->texOwnerSrc;
         if (link != 0 && (link & 1u) == 0)
             area = *reinterpret_cast<void**>(static_cast<uintptr_t>(link) + 8);
         if (!area) { g_origDraw(node, edx); return; }
+
+        // Resolved once per chunk, not once per layer: GetHeightLayer(area,...) would otherwise redo
+        // the tile-registry lock and hash lookup for the same tile up to kMaxLayers times, every frame
+        // the chunk is drawn.
+        auto* heightTile = split::ResolveHeightTile(area);
+        if (!heightTile) { g_origDraw(node, edx); return; } // the tile carries no height data
 
         void* gxDev = *reinterpret_cast<void**>(gxoff::kGxDevicePtr);
         if (!gxDev) { g_origDraw(node, edx); return; }
@@ -177,11 +181,9 @@ namespace
         uint32_t resolved = 0;
         for (uint32_t i = 0; i < n; ++i)
         {
-            const uint32_t texId = At<uint32_t>(node, adt::kOffChunkLayerRecords +
-                                                          i * adt::kChunkLayerRecordStride +
-                                                          adt::kOffLayerSlotTexId);
+            const uint32_t texId = rn->layers[i].texId;
             split::HeightLayer hl{};
-            if (!split::GetHeightLayer(area, texId, hl)) break; // the tile carries no height data
+            split::GetHeightLayer(heightTile, texId, hl);
             void* gxTex = hl.texture ? texResolve(hl.texture, 0, 0) : nullptr;
             if (!gxTex) continue;
             c.scale[i]     = hl.heightScale;
@@ -221,23 +223,26 @@ namespace
         g_origBuildConstants(node, a1, a2);
         if (!Active()) return;
 
-        const uint32_t n = At<uint8_t>(node, adt::kOffChunkNodeLayerCount);
-        void* mapChunk   = At<void*>(node, adt::kOffChunkNodeChunk);
+        auto* rn = static_cast<adt::RenderNode*>(node);
+        const uint32_t n = rn->nodeLayerCount;
+        auto* mapChunk   = reinterpret_cast<adt::MapChunk*>(rn->nodeChunk);
         if (n == 0 || n > kMaxLayers || !mapChunk) return;
-        const uint32_t link = At<uint32_t>(mapChunk, adt::kOffChunkTexOwnerSrc);
+        const uint32_t link = mapChunk->texOwnerSrc;
         if (link == 0 || (link & 1u) != 0) return;
         void* area = *reinterpret_cast<void**>(static_cast<uintptr_t>(link) + 8);
         if (!area) return;
+
+        // Resolved once per chunk, not once per layer -- see hkSurfaceChunkDrawShader.
+        auto* heightTile = split::ResolveHeightTile(area);
+        if (!heightTile) return; // no height data: leave it alone
 
         float* c18 = reinterpret_cast<float*>(adt::kVsConstC18);
         bool any = false;
         for (uint32_t i = 0; i < n; ++i)
         {
-            const uint32_t texId = At<uint32_t>(node, adt::kOffChunkLayerRecords +
-                                                          i * adt::kChunkLayerRecordStride +
-                                                          adt::kOffLayerSlotTexId);
+            const uint32_t texId = rn->layers[i].texId;
             split::HeightLayer hl{};
-            if (!split::GetHeightLayer(area, texId, hl)) return; // no height data: leave it alone
+            split::GetHeightLayer(heightTile, texId, hl);
             if (hl.tilingExp == 0) continue;
             const float div = static_cast<float>(1u << (hl.tilingExp & 0xFu));
             c18[i * 4 + 0] /= div;
@@ -281,12 +286,10 @@ namespace wxl_adt
 
         g_api->Subscribe(uint32_t(ev::Event::OnDeviceReset), &OnDeviceReset, nullptr);
 
-        g_installed = HookAttach("AdtHeightBlend.SurfaceChunkDrawShader",
-                                 adt::kSurfaceChunkDrawShader,
-                                 &hkSurfaceChunkDrawShader, &g_origDraw);
-        const bool uv = HookAttach("AdtHeightBlend.BuildTerrainConstants",
-                                   adt::kBuildTerrainConstants,
-                                   &hkBuildTerrainConstants, &g_origBuildConstants);
+        g_installed = HookAttachByName("Adt.SurfaceChunkDrawShader",
+                                       &hkSurfaceChunkDrawShader, &g_origDraw);
+        const bool uv = HookAttachByName("Adt.BuildTerrainConstants",
+                                         &hkBuildTerrainConstants, &g_origBuildConstants);
         if (!uv)
             WLOG_WARN("height-blend: UV-tiling constants hook failed; tiling exponents ignored");
         if (g_installed)

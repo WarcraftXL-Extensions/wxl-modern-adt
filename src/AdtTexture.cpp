@@ -179,14 +179,19 @@ namespace
 
 namespace wxl::runtime::adtsplit
 {
-    bool GetHeightLayer(void* area, uint32_t textureId, HeightLayer& out)
+    detail::SplitTile* ResolveHeightTile(void* area)
     {
         detail::SplitTile* t = detail::FindTileBrief(area);
-        if (!t || !t->complete || !t->height.mtxp) return false; // no MTXP = nothing to blend by height
-        if (!t->height.heightBuilt) BuildHeightSlots(*t);         // main thread, same class as load/teardown
-        if (textureId < t->height.heightSlots.size())
+        if (!t || !t->complete || !t->height.mtxp) return nullptr; // no MTXP = nothing to blend by height
+        if (!t->height.heightBuilt) BuildHeightSlots(*t);          // main thread, same class as load/teardown
+        return t;
+    }
+
+    void GetHeightLayer(detail::SplitTile* tile, uint32_t textureId, HeightLayer& out)
+    {
+        if (textureId < tile->height.heightSlots.size())
         {
-            const detail::HeightState::HeightSlot& hs = t->height.heightSlots[textureId];
+            const detail::HeightState::HeightSlot& hs = tile->height.heightSlots[textureId];
             out.texture      = hs.tex;
             out.heightScale  = hs.scale;
             out.heightOffset = hs.offset;
@@ -196,6 +201,13 @@ namespace wxl::runtime::adtsplit
         {
             out.texture = nullptr; out.heightScale = 0.0f; out.heightOffset = 1.0f; out.tilingExp = 0;
         }
+    }
+
+    bool GetHeightLayer(void* area, uint32_t textureId, HeightLayer& out)
+    {
+        detail::SplitTile* t = ResolveHeightTile(area);
+        if (!t) return false;
+        GetHeightLayer(t, textureId, out);
         return true;
     }
 }
@@ -204,10 +216,10 @@ namespace wxl::runtime::adtsplit::detail
 {
     bool InstallTextures()
     {
-        const bool a = wxl_adt::HookAttach("AdtSplit_AreaLoadTextures", adt::kAreaLoadTextures,
-                                           &hkAreaLoadTextures, &g_origAreaLoadTextures);
-        const bool b = wxl_adt::HookAttach("AdtSplit_LoadTerrainTexture", adt::kLazyLoadTexSlot,
-                                           &hkLoadTerrainTexture, &g_origLoadTerrainTexture);
+        const bool a = wxl_adt::HookAttachByName("Adt.AreaLoadTextures",
+                                                 &hkAreaLoadTextures, &g_origAreaLoadTextures);
+        const bool b = wxl_adt::HookAttachByName("Adt.LoadTerrainTexture",
+                                                 &hkLoadTerrainTexture, &g_origLoadTerrainTexture);
         return a && b;
     }
 }

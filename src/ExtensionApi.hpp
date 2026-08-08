@@ -17,15 +17,12 @@
 
 #pragma once
 
+#include "common/ExtensionConfig.hpp"
 #include "wxl/FdidApi.h"
+#include "wxl/LoadPoolApi.h"
 #include "wxl/PluginApi.h"
 
 #include <cstdint>
-#include <cstdio>
-#include <cstdlib>
-#include <cstring>
-#include <string>
-#include <unordered_map>
 
 /// The core hands the service table to WXL_Load once and it "lives for the process lifetime" (see
 /// PluginApi.h), so every detour installed later reaches it through this one process-lifetime pointer
@@ -46,6 +43,19 @@ namespace wxl_adt
         if (!g_fdid)
             g_fdid = static_cast<const WXL_FdidApi*>(g_api->GetInterface("wxl.fdid", WXL_FDID_API_VERSION));
         return g_fdid;
+    }
+
+    /// wxl-engine-reforged's background job pool for load-time fixup work. Same lazy-fetch reasoning
+    /// as Fdid() (wxl-adt loads before wxl-engine-reforged alphabetically). A caller that gets null
+    /// back (extension absent/disabled) falls back to calling its stage1/stage2 inline itself.
+    extern const WXL_LoadPoolApi* g_loadPool;
+
+    inline const WXL_LoadPoolApi* LoadPool()
+    {
+        if (!g_loadPool)
+            g_loadPool = static_cast<const WXL_LoadPoolApi*>(
+                g_api->GetInterface("wxl.loadpool", WXL_LOADPOOL_API_VERSION));
+        return g_loadPool;
     }
 
     /// True builds the whole native ADT pipeline in; false is the single point that would leave the
@@ -80,67 +90,32 @@ namespace wxl_adt
                                  reinterpret_cast<void**>(original), priority);
     }
 
+    /**
+     * @brief Typed detour install over WXL_Api::HookAttachByName: same deduced-Fn safety as
+     *        HookAttach, but resolves the target by name through the core's own hook-point table
+     *        (see HookPoints.cpp) instead of an offsets/ address -- this extension needs no offsets/
+     *        header just to name a hook target.
+     */
+    template <class Fn>
+    inline int HookAttachByName(const char* pointName, Fn* detour, Fn** original,
+                                int priority = WXL_HOOK_DEFAULT_PRIORITY)
+    {
+        return g_api->HookAttachByName(pointName, reinterpret_cast<void*>(detour),
+                                       reinterpret_cast<void**>(original), priority);
+    }
+
     // The two always-on installers (unconditional, not gated by kEnabled -- see their own files),
     // called from WXL_Load in Module.cpp.
     bool InstallChunkBuild();  // ChunkBuild.cpp
     bool InstallHeightBlend(); // HeightBlend.cpp
 
-    /// Env-var + this module's own config file (ex wxl::config::Raw/Truthy, which reads
-    /// WarcraftXL.cfg -- core-only, an extension has no such object file to link). Every extension
-    /// keeps its own <name>.cfg next to its DLL rather than share one file, so a config edit for one
-    /// module can never collide with another's key names. Same "KEY=value", '#'/';' comment, trimmed
-    /// format as WarcraftXL.cfg; env var always wins, matching the core's own precedence.
-    inline bool ConfigTruthy(const char* raw, bool fallback)
-    {
-        if (!raw || !raw[0]) return fallback;
-        switch (raw[0])
-        {
-        case '0': case 'n': case 'N': case 'f': case 'F': return false;
-        default: return true;
-        }
-    }
-
-    inline const std::unordered_map<std::string, std::string>& ConfigFile()
-    {
-        static const std::unordered_map<std::string, std::string> entries = [] {
-            std::unordered_map<std::string, std::string> map;
-            FILE* f = nullptr;
-            if (fopen_s(&f, "Extensions\\wxl-adt\\wxl-adt.cfg", "rb") != 0 || !f) return map;
-            char line[512];
-            while (fgets(line, sizeof line, f))
-            {
-                char* text = line;
-                while (*text == ' ' || *text == '\t') ++text;
-                if (*text == '#' || *text == ';' || *text == '\0') continue;
-                char* eq = std::strchr(text, '=');
-                if (!eq) continue;
-                char* keyEnd = eq;
-                while (keyEnd > text && (keyEnd[-1] == ' ' || keyEnd[-1] == '\t')) --keyEnd;
-                char* value = eq + 1;
-                while (*value == ' ' || *value == '\t') ++value;
-                char* valueEnd = value + std::strlen(value);
-                while (valueEnd > value && (valueEnd[-1] == '\n' || valueEnd[-1] == '\r'
-                                         || valueEnd[-1] == ' '  || valueEnd[-1] == '\t')) --valueEnd;
-                if (keyEnd > text)
-                    map.emplace(std::string(text, keyEnd), std::string(value, valueEnd));
-            }
-            fclose(f);
-            return map;
-        }();
-        return entries;
-    }
+    /// Every extension keeps its own <name>.cfg next to its DLL rather than share one file, so a
+    /// config edit for one module can never collide with another's key names.
+    inline bool ConfigTruthy(const char* raw, bool fallback) { return wxl::ext::config::Truthy(raw, fallback); }
 
     inline bool ConfigRaw(const char* name, char* buf, size_t cap)
     {
-        if (!name || !buf || !cap) return false;
-        size_t written = 0;
-        if (getenv_s(&written, buf, cap, name) == 0 && written > 0) return true;
-
-        const auto& cfg = ConfigFile();
-        const auto it = cfg.find(name);
-        if (it == cfg.end() || it->second.empty() || it->second.size() + 1 > cap) return false;
-        std::memcpy(buf, it->second.c_str(), it->second.size() + 1);
-        return true;
+        return wxl::ext::config::Raw(name, buf, cap, "Extensions\\wxl-adt\\wxl-adt.cfg");
     }
 }
 
