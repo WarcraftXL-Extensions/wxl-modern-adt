@@ -19,7 +19,6 @@
 #include "native/SplitReads.hpp"
 #include "water/RetailWater.hpp"
 #include "fog/RetailFog.hpp"
-#include "fog/ViewDistance.hpp"
 #include "fog/VolumeFog.hpp"
 #include "fog/FogWall.hpp"
 #include "sound/play/SoundEmitters.hpp"
@@ -223,7 +222,6 @@ namespace wxl_modern_adt
         water::Configure(enabled);
         water::ConfigureNative(enabled && waterSettings.RetailWaterNative);
         fog::Configure(enabled, fogSettings.RetailFogLateDraws, fogSettings.RetailFogLateDrawsMask);
-        fog::view::Configure(enabled);
         fog::volume::Configure(enabled, fogSettings.RetailVolumeFogDebug, fogSettings.RetailVolumeFogGridShift);
         fog::wall::Configure(enabled && fogSettings.RetailFogWall, fogSettings.RetailFogWallInside, fogSettings.RetailFogWallDebug,
                              fogSettings.RetailFogWallVeil);

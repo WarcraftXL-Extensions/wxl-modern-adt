@@ -8,12 +8,11 @@
 #include "fog/FogShared.hpp"
 
 #include "draw/Gx.hpp"
-#include "fog/RetailFogModel.hpp"
+#include "fog/NativeDepth.hpp"
 #include "fog/RetailFogPixel.hpp"
-#include "fog/ViewDistance.hpp"
-#include "fog/WorldDepth.hpp"
 
 #include "wxl/Log.hpp"
+#include "wxl/d3d9/WorldDepth.hpp"
 #include "wxl/game/GxDevice.hpp"
 #include "wxl/offsets/CGxDevice.hpp"
 
@@ -27,6 +26,7 @@ namespace wxl_modern_adt::fog
     using namespace detail;
 
     namespace off = ::wxl::offsets;
+    namespace world_depth = ::wxl::d3d9::world_depth;
 
     namespace
     {
@@ -96,7 +96,7 @@ namespace wxl_modern_adt::fog
         /// `p` (read after the world's viewport was put back) given the world's depth range and viewport: the
         /// renderer's frame block of this frame (wxl.gxnative v3 GetScene: where CGWorldFrame::OnWorldRender sets them) when
         /// there is one; else this frame's liquid pass's when there was one, else the device's zMin and the client's far depth
-        /// of the world (0x00ADEEE4). Told once, and again when the source changes.
+        /// of the world (CWorld::s_viewportMaxZ). Told once, and again when the source changes.
         NativeProjection WorldDepthOf(NativeProjection p, const char* where)
         {
             if (!p.valid)
@@ -109,7 +109,7 @@ namespace wxl_modern_adt::fog
             float zMin = 0.0f, zMax = 0.0f, uv[4] = {};
             if (gx && gx->ApiVersion() >= 3)
                 scene = gx->Scene();
-            if (scene.world && world_depth::RangeOfBlock(scene.viewport, zMin, zMax, uv)) {
+            if (scene.world && native_depth::RangeOfBlock(scene.viewport, zMin, zMax, uv)) {
                 p.zMin = zMin, p.zMax = zMax;
                 if (uv[2] > uv[0] && uv[3] > uv[1]) {
                     p.u0 = uv[0], p.v0 = uv[1], p.u1 = uv[2], p.v1 = uv[3];
@@ -125,13 +125,12 @@ namespace wxl_modern_adt::fog
                 std::memcpy(p.window, g_worldProjection.window, sizeof p.window);
                 how = "this frame's liquid pass's";
             } else {
-                const float worldMax = *reinterpret_cast<const float*>(world_depth::kWorldZMaxAddress);
                 zMin = p.zMin, zMax = p.zMax;
-                if (!world_depth::WorldRange(p.zMin, worldMax, zMin, zMax)) {
+                if (!world_depth::RangeFromClient(p.zMin, zMin, zMax)) {
                     how = "none (the client's far depth of the world makes no range): the device's";
                 } else {
                     p.zMin = zMin, p.zMax = zMax;
-                    how = "the device's zMin and the client's far depth of the world (0x00ADEEE4)";
+                    how = "the device's zMin and the client's far depth of the world (CWorld::s_viewportMaxZ)";
                 }
             }
             p.depthRange[0] = p.zMin;
@@ -170,25 +169,20 @@ namespace wxl_modern_adt::fog
                 Tell(kGpu, "the native pass is no longer available this frame (wxl.gxnative Available() 0): the opaque world unfogged");
                 return;
             }
-            WXL_LightState state{};
+            WXL_SceneFogState state{};
             const C3Vector camera = CameraPosition();
-            if (!CameraState(state, camera))
+            if (!FrameFog(state, camera))
                 return;
-            // The view and the projection of the world: on the device at the liquid pass; at the world's end, those of
-            // OnWorldSceneEnd (CGWorldFrame::RenderWorld has put back the ones it found on entry).
+            // The view of the world (wxl.scene.fog's rows) and its projection: on the device at the liquid pass; at the
+            // world's end, the one of OnWorldSceneEnd (CGWorldFrame::RenderWorld has put back the one it found on entry).
             PixelFrame px;
             NativeProjection projection;
-            float toWorld[3][4] = {};
-            bool rows = false;
-            if (atLiquid) {
-                float toView[3][4];
-                rows = ViewRows(toView, toWorld);
+            float toView[3][4] = {}, toWorld[3][4] = {};
+            const bool rows = ViewOf(state, toView, toWorld);
+            if (atLiquid)
                 projection = ReadProjection();
-            } else if (g_sceneRowsFrame == g_frames && g_sceneProjectionFrame == g_frames) {
-                std::memcpy(toWorld, g_sceneToWorld, sizeof toWorld);
-                rows = true;
+            else if (g_sceneProjectionFrame == g_frames)
                 projection = WorldDepthOf(g_sceneProjection, "by the height fog at the world's end");
-            }
             if (!rows || !projection.valid) {
                 ++g_nativeTally.noProjection;
                 static bool s_told = false;
@@ -208,13 +202,10 @@ namespace wxl_modern_adt::fog
                 for (int c = 0; c < 3; ++c)
                     px.toWorld[r][c] = toWorld[r][c];
 
-            RecordNotes notes;
-            const FogRecord record = RecordOf(state, SceneOf(camera), &notes);
+            const FogRecord record = RecordIn(state);
             g_record = record;
             g_recordFrame = g_frames;
-            uint32_t servedParams = 0;
-            RetailServed(&servedParams);
-            PublishFrame(record, state, notes, servedParams, camera);
+            TakeRamp(state);
             bool finite = true;
             for (const auto& row : record.f)
                 for (float x : row)
@@ -229,8 +220,8 @@ namespace wxl_modern_adt::fog
             }
             // The sky near the horizon covered by the view's end colour as the Direct3D 9 pass does (no count here: never
             // suspended), a closed map at every angle.
-            const bool closed = view::ClosedMap();
-            px.sky[0] = view::CoverSky() ? 1.0f : 0.0f;
+            const bool closed = ClosedMap();
+            px.sky[0] = CoverSky(state) ? 1.0f : 0.0f;
             px.sky[2] = closed ? 2.0f : 0.1392f;   // sin 8 degrees
             px.sky[3] = closed ? 3.0f : 0.4226f;   // sin 25 degrees
 
@@ -256,14 +247,15 @@ namespace wxl_modern_adt::fog
                 g_nativeTold = true;
                 const WXL_GxNativeFrame frame = gx->Frame();
                 wxl::Log::Info("retail fog: native pass {} (wxl.gxnative, abi {}) written {} on the {}x{} back buffer (frame {}), the window's depth "
-                               "read, blended by its alpha; LightParams {} (Light {}), style {}; main density {:.5f}, height density {:.5f}, "
-                               "start {:.1f}, height plane {:.1f} scaler {:.5f}; projection zMin {:.3f} zMax {:.3f} projA {:.4f} projB {:.6f} "
+                               "read, blended by its alpha; LightParams {}, style {}; main density {:.5f}, height density {:.5f}, "
+                               "start {:.1f}, the camera over the height plane {:.1f} scaler {:.5f}; projection zMin {:.3f} zMax {:.3f} "
+                               "projA {:.4f} projB {:.6f} "
                                "xScale {:.4f} yScale {:.4f}, viewport {:.3f} {:.3f} {:.3f} {:.3f}; the opaque distance {:.0f} yd",
                                kNativeProgram, frame.abi, atLiquid ? "at the second liquid pass (the opaque world drawn, nothing transparent)" : "at the world's end",
-                               frame.width, frame.height, frame.frame, state.paramsId, state.lightId, styles::Current(), record.f[0][2],
-                               record.f[4][0], record.f[0][0], state.fogHeight, record.f[3][3], projection.zMin, projection.zMax,
+                               frame.width, frame.height, frame.frame, state.paramsId, styles::Current(), record.f[0][2],
+                               record.f[4][0], record.f[0][0], record.f[2][3], record.f[3][3], projection.zMin, projection.zMax,
                                projection.depthRange[2], projection.depthRange[3], projection.lens[0], projection.lens[1], projection.u0,
-                               projection.v0, projection.u1, projection.v1, g_state.opaqueDistance);
+                               projection.v0, projection.u1, projection.v1, state.opaqueDistance);
             }
             TellDepthless();
             AfterPass();

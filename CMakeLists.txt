@@ -103,8 +103,8 @@ if(WXL_MODERN_ADT_NATIVE_PROGRAMS)
     install(FILES ${WXL_MODERN_ADT_NATIVE_SPV} DESTINATION "Extensions/wxl-modern-adt/shaders")
 endif()
 
-# The fog styles (fog/FogStyles.hpp): the file the extension reads beside its DLL, the retail fog everywhere as shipped;
-# copied beside the build's DLL and installed with it.
+# The fog styles of the drawing (fog/FogStyles.hpp: the wall and the volumes; the height fog's are the scene extension's):
+# the file the extension reads beside its DLL, copied beside the build's DLL and installed with it.
 set(WXL_MODERN_ADT_FOG_STYLES "${CMAKE_CURRENT_SOURCE_DIR}/fog_styles.json")
 configure_file("${WXL_MODERN_ADT_FOG_STYLES}" "${WXL_MODERN_ADT_OUTPUT_DIR}/fog_styles.json" COPYONLY)
 install(FILES "${WXL_MODERN_ADT_FOG_STYLES}" DESTINATION "Extensions/wxl-modern-adt")

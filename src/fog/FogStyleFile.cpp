@@ -6,6 +6,7 @@
 #include "fog/FogStyles.hpp"
 
 #include "wxl/Log.hpp"
+#include "wxl/offsets/CGGameUI.hpp"
 
 #include <windows.h>
 
@@ -20,9 +21,6 @@ namespace wxl_modern_adt::fog::styles
         constexpr const char* kFileName = "fog_styles.json";
         /// How often the file's size and time are looked at (a chosen value: often enough to tune by hand, cheap: one stat).
         constexpr uint64_t kPollMs = 1000;
-        /// The client's zone and subzone (AreaTable ids): CGGameUI::NewZoneFeedback 0x005204C0 writes its first two arguments
-        /// there (called by AreaListRegisterLocation 0x0078F020); CGGameUI::GetCurrentSubzoneRec 0x00519CA0 reads them back.
-        constexpr uintptr_t kZoneId = 0x00BD080C, kAreaId = 0x00BD0810;
 
         StyleSet g_set;               // the identity alone until a file is read
         bool g_haveFile = false;
@@ -53,8 +51,8 @@ namespace wxl_modern_adt::fog::styles
             return (slash == std::string::npos ? std::string() : dir.substr(0, slash + 1)) + kFileName;
         }
 
-        /// The volumetric wall's members, when they are not the defaults.
-        std::string DescribeWall(const Style& s)
+        /// The wall's and the volumes' members, when they are not the defaults.
+        std::string Describe(const Style& s)
         {
             const Style d;
             if (s.wallDensity == d.wallDensity && s.wallHeight == d.wallHeight && s.wallFadeHeight == d.wallFadeHeight &&
@@ -65,10 +63,10 @@ namespace wxl_modern_adt::fog::styles
                 s.vfogNoise == d.vfogNoise && s.vfogNoiseScale == d.vfogNoiseScale && s.vfogLight == d.vfogLight &&
                 s.vfogAnisotropy == d.vfogAnisotropy && s.vfogInWall == d.vfogInWall && s.liquidFogDensity == d.liquidFogDensity &&
                 s.liquidFogNoise == d.liquidFogNoise)
-                return "";
+                return "the wall and the volumes as shipped";
             char text[800];
             std::snprintf(text, sizeof text,
-                          "; the volumetric wall: density x%.3g, height x%.3g (fade x%.3g, wave %.2f), noise %.2f over %.0f yd, detail %.2f, "
+                          "the volumetric wall: density x%.3g, height x%.3g (fade x%.3g, wave %.2f), noise %.2f over %.0f yd, detail %.2f, "
                           "wind (%.1f, %.1f, %.1f) yd/s, light %.2f, anisotropy %.2f, colour (%.2f,%.2f,%.2f) x%.2f, top (%.2f,%.2f,%.2f) x%.2f, "
                           "scatter %.2f; the VFOG: density x%.3g, noise %.2f over %.0f yd, light %.2f, anisotropy %.2f, kept in the wall %.2f; "
                           "the liquid fogs: density x%.3g, noise %.2f",
@@ -78,19 +76,6 @@ namespace wxl_modern_adt::fog::styles
                           s.wallScatter, s.vfogDensity, s.vfogNoise, s.vfogNoiseScale, s.vfogLight, s.vfogAnisotropy, s.vfogInWall,
                           s.liquidFogDensity, s.liquidFogNoise);
             return text;
-        }
-
-        std::string Describe(const Style& s)
-        {
-            if (Identity(s))
-                return "the retail fog unchanged" + DescribeWall(s);
-            char text[400];
-            std::snprintf(text, sizeof text,
-                          "FogDensity x%.3g, FogHeightDensity x%.3g, FogHeightScaler x%.3g, FogHeight %+.1f yd, MainFogStartDist %+.1f yd, "
-                          "SunFogStrength x%.3g, colours toward (%.3f, %.3f, %.3f) by %.2f, height colours toward (%.3f, %.3f, %.3f) by %.2f",
-                          s.density, s.heightDensity, s.heightScaler, s.height, s.start, s.sunStrength, s.colour[0], s.colour[1], s.colour[2],
-                          s.colourMix, s.heightColour[0], s.heightColour[1], s.heightColour[2], s.heightColourMix);
-            return text + DescribeWall(s);
         }
 
         void Read(const std::string& path)
@@ -109,7 +94,7 @@ namespace wxl_modern_adt::fog::styles
             std::string error;
             if (!Parse(text, set, error)) {
                 wxl::Log::Warn("fog styles: {} refused ({}): the styles before kept ({})", path, error,
-                               g_haveFile ? "generation " + std::to_string(g_generation) : std::string("the retail fog"));
+                               g_haveFile ? "generation " + std::to_string(g_generation) : std::string("as shipped"));
                 return;
             }
             g_set = std::move(set);
@@ -145,11 +130,11 @@ namespace wxl_modern_adt::fog::styles
                     g_set.styles.push_back(Style{});
                     g_haveFile = false;
                     ++g_generation;
-                    wxl::Log::Info("fog styles: {} is gone: the retail fog", path);
+                    wxl::Log::Info("fog styles: {} is gone: the wall and the volumes as shipped", path);
                 }
                 if (!g_missingTold) {
                     g_missingTold = true;
-                    wxl::Log::Info("fog styles: no style file ({}): the retail fog", path);
+                    wxl::Log::Info("fog styles: no style file ({}): the wall and the volumes as shipped", path);
                 }
                 g_size = ~0ull;
                 return;
@@ -165,9 +150,8 @@ namespace wxl_modern_adt::fog::styles
         }
     }
 
-    void Frame(WXL_LightState& state, int32_t mapId, float cameraX, float cameraY)
+    void Frame(int32_t mapId, float cameraX, float cameraY)
     {
-        // The scene owns RetailFogStyles (on by default): the styles always apply.
         const uint64_t now = GetTickCount64();
         Poll(now);
         if (g_set.styles.empty()) {
@@ -176,8 +160,8 @@ namespace wxl_modern_adt::fog::styles
         }
         Where where;
         where.map = mapId;
-        where.zone = *reinterpret_cast<const uint32_t*>(kZoneId);
-        where.area = *reinterpret_cast<const uint32_t*>(kAreaId);
+        where.zone = *reinterpret_cast<const uint32_t*>(::wxl::offsets::CGGameUI::m_areaID);
+        where.area = *reinterpret_cast<const uint32_t*>(::wxl::offsets::CGGameUI::m_subzoneID);
         where.x = cameraX;
         where.y = cameraY;
         const Choice choice = Choose(g_set, where);
@@ -202,7 +186,6 @@ namespace wxl_modern_adt::fog::styles
         }
         const float t = g_fadeSeconds > 0.0f ? std::min(1.0f, static_cast<float>(now - g_fadeStart) / (1000.0f * g_fadeSeconds)) : 1.0f;
         g_shown = t < 1.0f ? Blend(g_from, choice.style, t * t * (3.0f - 2.0f * t)) : choice.style;
-        Apply(g_shown, state);
     }
 
     std::string Current() { return g_current; }

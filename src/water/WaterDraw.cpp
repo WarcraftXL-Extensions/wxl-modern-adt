@@ -23,6 +23,7 @@
 #include "wxl/Light.hpp"
 #include "wxl/Log.hpp"
 #include "wxl/Scene.hpp"
+#include "wxl/d3d9/SceneDepth.hpp"
 #include "wxl/offsets/Liquid.hpp"
 
 #include <cmath>
@@ -80,7 +81,7 @@ namespace wxl_modern_adt::water::detail
                 Tell(kNoLight, "wxl.light has no light state here (its colours and alphas feed the water)");
                 return false;
             }
-            if (!SlotSettled(kColourSlot) || !SlotSettled(kDepthSlot)) {
+            if (!SlotSettled(kColourSlot) || !SlotSettled(wxl::d3d9::kSceneDepthSampler)) {
                 Tell(kSlots, "samplers 12 and 13 hold a texture the client has not sent yet");
                 return false;
             }
@@ -292,7 +293,7 @@ namespace wxl_modern_adt::water::detail
                 CGxDevice* gx = draw::gx::Device();
                 const void* sent = gx->m_hwRenderStates.m_data[GxRs_Texture0 + device::kNormalSlot].m_data.p;
                 device::RestoreNormal(g_device, static_cast<IDirect3DBaseTexture9*>(draw::D3dTexture(static_cast<const CGxTex*>(sent))),
-                                      reinterpret_cast<uint32_t*>(reinterpret_cast<uint8_t*>(gx) + device::kSamplerCacheOffset));
+                                      wxl::d3d9::ClientSamplerStates(gx));
             }
             reinterpret_cast<off::CGxDevice::RsPopFn>(off::CGxDevice::RsPop)(draw::gx::Device(), nullptr);
             *pixelSlot = savedPixel;
@@ -320,14 +321,14 @@ namespace wxl_modern_adt::water::detail
     {
         CGxDevice* gx = draw::gx::Device();
         IDirect3DBaseTexture9* restore[2] = {};
-        const DWORD slots[2] = {kColourSlot, kDepthSlot};
+        const DWORD slots[2] = {kColourSlot, wxl::d3d9::kSceneDepthSampler};
         for (int k = 0; k < 2; ++k) {
             const void* sent = gx->m_hwRenderStates.m_data[GxRs_Texture0 + slots[k]].m_data.p;
             // A texture released before a Reset holds no Direct3D texture at +0x38 (draw::NeedsCreation): the Reset
             // left the slot empty, and so does this.
             restore[k] = static_cast<IDirect3DBaseTexture9*>(draw::D3dTexture(static_cast<const CGxTex*>(sent)));
         }
-        device::RestoreSlots(g_device, restore, reinterpret_cast<uint32_t*>(reinterpret_cast<uint8_t*>(gx) + device::kSamplerCacheOffset));
+        device::RestoreSlots(g_device, restore, wxl::d3d9::ClientSamplerStates(gx));
     }
 
     void __fastcall DrawSpec(void* self, void* edx, void* env, void* geom, void* anim, void* camera, void* world, void* sphere,

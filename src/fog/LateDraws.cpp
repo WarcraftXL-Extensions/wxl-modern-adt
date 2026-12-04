@@ -151,7 +151,7 @@ namespace wxl_modern_adt::fog
                 draw::gx::Set(GxRs_DepthWrite, 0);
             const bool depthless = g_active && !g_drawn && g_row30 == Row30::Neutral && (writesNone || suppressTranslucentDepth);
             CountDraw(writesNone || suppressTranslucentDepth, depthless);
-            if (g_inWorld && g_drawn && g_late && g_row30 == Row30::Off && g_retailRowValid && SaneRow(g_retailRow)) {
+            if (g_inWorld && g_drawn && g_late && g_row30 == Row30::Off && g_retailRowValid) {
                 UnfoggedDraw(self, edx, batch, indexed);
                 if (suppressTranslucentDepth)
                     draw::gx::Set(GxRs_DepthWrite, savedTranslucentDepth);
@@ -169,7 +169,7 @@ namespace wxl_modern_adt::fog
             float row[4], colour[4];
             CImVector colourInt{};
             OutdoorRows(row, colour, colourInt);
-            if (g_retailRowValid && SaneRow(g_retailRow)) {
+            if (g_retailRowValid) {
                 std::memcpy(row, g_retailRow, sizeof row);
                 colour[0] = g_retailColour[0], colour[1] = g_retailColour[1], colour[2] = g_retailColour[2];
                 colourInt = ColourInt(g_retailColour);
@@ -191,13 +191,15 @@ namespace wxl_modern_adt::fog
         {
             DayNight::DNInfo& info = Info();
             if (on && !g_late && g_lateOn && g_retailRowValid) {
+                // The ramp's order n (row z) and k (-row x times n): the sky fog from 0 to n s_fogMul / k at rate n.
                 const float mul = *reinterpret_cast<const float*>(off::CShaderEffect::s_fogMul);
-                const float k = -g_retailRow[0] * kRampOrder;
+                const float order = g_retailRow[2];
+                const float k = -g_retailRow[0] * order;
                 if (!(k > 0.0f) || !(mul > 0.0f))
                     return;
-                const float end = kRampOrder * mul / k;
+                const float end = order * mul / k;
                 g_minLateEnd = g_minLateEnd > 0.0f ? std::min(g_minLateEnd, end) : end;
-                if (!std::isfinite(end) || end < 10.0f || !SaneRow(g_retailRow)) {
+                if (!std::isfinite(end) || end < 10.0f) {
                     ++g_lateRefused;
                     if (!g_fogBadTold) {
                         g_fogBadTold = true;
@@ -211,7 +213,7 @@ namespace wxl_modern_adt::fog
                 g_lateSaved = info.m_fog;
                 info.m_fog.m_start = 0.0f;
                 info.m_fog.m_end = end;
-                info.m_fog.m_density = kRampOrder;
+                info.m_fog.m_density = order;
                 info.m_fog.m_color = ColourInt(g_retailColour);
                 g_late = true;
                 ++g_escape.lateFrames;

@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Fog styles: data that moves the retail height fog away from what the light row gives, chosen by map, zone, area or place.
-// The style by default is the identity (the retail fog as the light row makes it). A style changes the light state's fog
-// columns before the record is made (fog/RetailFogModel.hpp RecordOf), so the Direct3D 9 pass and the native pass draw the
-// same fog from it, and the opaque distance the draws after the pass use is the styled fog's.
+// Fog styles of the drawing: data that shapes the volumetric fog wall at a map's frontier, the volumetric fogs of _fogs.wdt
+// and the liquid fog volumes, chosen by map, zone, area or place. The style by default is the wall and the volumes as shipped.
+// The height fog's styles are the scene extension's (its own fog_styles.json): they reach the drawing through the record of
+// wxl.scene.fog.
 //
 // The file (fog_styles.json beside the DLL, read again when it changes), version 1:
 //
 //   {"version": 1, "fadeSeconds": 2,
 //    "default": "retail",
 //    "styles": {"retail": {},
-//               "tale": {"density": 1.6, "heightDensity": 2, "height": 15, "colour": [0.78, 0.72, 0.95], "colourMix": 0.5,
-//                        "wallNoise": 1.4, "wallWind": [6, 2, 1], "wallLight": 0.8}},
+//               "tale": {"wallNoise": 1.4, "wallWind": [6, 2, 1], "wallLight": 0.8, "vfogDensity": 0.5}},
 //    "rules": [{"map": 2863, "style": "tale"},
 //              {"map": 2863, "zone": 15120, "style": "tale"},
 //              {"map": 2863, "area": 15121, "style": "retail"},
@@ -21,13 +20,11 @@
 // x and y as the client's and the server's boundary file's) blended over it in the file's order, whole inside its radius,
 // none past radius + fade (a smoothstep between). Kept apart from the client so the tests read it.
 //
-// The members named wall... shape the volumetric fog wall at a map's frontier (fog/VolumetricFog.hpp, under a
-// renderer of the GX stream): they leave the height fog as it is, and the style at the camera shapes the wall the camera
-// sees. Their defaults are the wall as shipped (chosen values throughout).
+// The members named wall... shape the volumetric fog wall at a map's frontier (fog/VolumetricFog.hpp, under a renderer of
+// the GX stream), those named vfog... and liquidFog... its other sources; the style at the camera shapes what the camera
+// sees. Their defaults are the wall and the volumes as shipped (chosen values throughout).
 
 #pragma once
-
-#include "wxl/abi/Light.h"
 
 #include <cstdint>
 #include <string>
@@ -36,20 +33,9 @@
 
 namespace wxl_modern_adt::fog::styles
 {
-    /// How a style moves the light state's fog. Every member at its default: the retail fog unchanged.
+    /// How a style shapes the wall and the volumes. Every member at its default: as shipped.
     struct Style
     {
-        float density = 1.0f;        ///< FogDensity times this (the main fog's)
-        float heightDensity = 1.0f;  ///< FogHeightDensity times this (the height fog's)
-        float heightScaler = 1.0f;   ///< FogHeightScaler times this (how fast the height fog thins upward)
-        float height = 0.0f;         ///< yards added to FogHeight (the height fog's plane)
-        float start = 0.0f;          ///< yards added to MainFogStartDist (where the fog starts)
-        float sunStrength = 1.0f;    ///< SunFogStrength times this
-        float colour[3] = {};        ///< every fog colour moved toward this...
-        float colourMix = 0.0f;      ///< ...by this share (0 none, 1 all)
-        float heightColour[3] = {};  ///< the height fog's colours then moved toward this...
-        float heightColourMix = 0.0f;  ///< ...by this share
-
         // The volumetric wall. The defaults are chosen values.
         float wallDensity = 1.0f;        ///< the wall's density (0.06 a yard, fog/FogWallShape.hpp Params) times this
         float wallHeight = 1.0f;         ///< its full height above the sea (200 yards) times this
@@ -77,18 +63,10 @@ namespace wxl_modern_adt::fog::styles
         float vfogInWall = 0.0f;         ///< how much of it is kept in the wall's band (0: none, the wall as it was; 1: all)
         float liquidFogDensity = 1.0f;   ///< a liquid fog volume's density (LiquidType Float[1]) times this
         float liquidFogNoise = 1.0f;     ///< how much of its noise's value multiplies it (0: no noise)
-
     };
-
-    /// Whether `s` leaves the fog as it is.
-    bool Identity(const Style& s);
 
     /// `a` moved toward `b` by `w` (0: a, 1: b), member by member; the colours blended by their shares.
     Style Blend(const Style& a, const Style& b, float w);
-
-    /// The style applied to a light state's fog columns (the colours that are black, which RecordOf reads as another colour,
-    /// taken as that colour first).
-    void Apply(const Style& s, WXL_LightState& state);
 
     struct Rule
     {
@@ -111,11 +89,12 @@ namespace wxl_modern_adt::fog::styles
     };
 
     /// The set a file gives; false, with `error`, when it is not a version 1 style file (nothing kept then). An empty text
-    /// is refused too. Without a "default", the identity is added as "retail".
+    /// is refused too. Without a "default", the style as shipped is added as "retail". A member the drawing does not know (the
+    /// height fog's among them: they belong to the scene's file) is noted and left out.
     bool Parse(std::string_view text, StyleSet& out, std::string& error);
 
-    /// Where the camera is: the map, the client's zone and subzone (CGGameUI::NewZoneFeedback 0x005204C0 keeps them at
-    /// 0x00BD080C and 0x00BD0810), the camera's world x and y.
+    /// Where the camera is: the map, the client's zone and subzone (CGGameUI::m_areaID and m_subzoneID, which
+    /// CGGameUI::NewZoneFeedback 0x005204C0 keeps), the camera's world x and y.
     struct Where
     {
         int32_t map = -1;

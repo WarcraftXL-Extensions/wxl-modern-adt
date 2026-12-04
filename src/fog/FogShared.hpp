@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// What the files of the retail fog share (RetailFog.hpp has the moment and the order of the passes): the frame's state, the
-// client's fog rows and the draws that escape them, the native pass, the light state and the world's views. Each group names
-// the file that defines it.
+// What the files of the retail fog share (RetailFog.hpp has the moment and the order of the passes): the frame's fog state
+// as wxl.scene.fog publishes it and what the passes kept of it, the client's fog rows and the draws that escape them, the
+// native pass and the world's views. Each group names the file that defines it.
 
 #pragma once
 
 #include "fog/FogDevice.hpp"
 #include "fog/FogStyleFile.hpp"
-#include "fog/RetailFogModel.hpp"
+#include "fog/RetailFogPixel.hpp"
 #include "fog/VolumetricFog.hpp"
 #include "gen/Types.gen.hpp"
 
@@ -16,6 +16,7 @@
 #include "wxl/Intercept.hpp"
 #include "wxl/Light.hpp"
 #include "wxl/Scene.hpp"
+#include "wxl/SceneFog.hpp"
 #include "wxl/offsets/free/S.hpp"
 
 #include <cstdint>
@@ -33,10 +34,6 @@ namespace wxl_modern_adt::fog
         // The fog row that makes fog = min(pow(max(z * 0 + 1, 0), 1), 1) = 1: CShaderEffect::SetFogEnabled (0x00873390)
         // sends this very row when fog is off.
         inline constexpr float kNeutralRow[4] = {0.0f, 1.0f, 1.0f, 0.0f};
-        /// The retail fog as the client's ramp draws it, for the draws that write no depth: min(pow(max(1 - z k / n, 0), n), 1)
-        /// tends to exp(-k z) as n grows (n = 64: within 0.2 of the exponential's share at 5 e-folds, the order a chosen value), k the
-        /// published density (5% left at the opaque distance along the ground) and the colour the retail colour there.
-        inline constexpr float kRampOrder = 64.0f;
         inline constexpr const char* kNativeProgram = "wxl-modern-adt/fog";
 
         /// What the client is drawing (for the count of the draws the retail fog does not reach). CGWorldFrame::OnWorldRender
@@ -83,22 +80,9 @@ namespace wxl_modern_adt::fog
         /// the draw: CGxDeviceD3d::Draw 0x006A3620 sends the cached rows in IStateSync before it draws).
         using DrawFn = void(__fastcall*)(void* self, void* edx, void* batch, int32_t indexed);
 
-        /// The fog of the last frame drawn: what the draws after the pass and the logs read.
-        struct FrameFog
-        {
-            bool active = false;           ///< the retail fog was drawn in the last frame (else the client's fog is the world's)
-            uint32_t frame = 0;            ///< counts the frames the retail fog was drawn
-            uint32_t paramsId = 0;         ///< the LightParams set its LightData came from
-            float opaqueDistance = 0.0f;   ///< yards along the ground, at the camera's height, past which less than 5% of the scene is left
-            float density = 0.0f;          ///< ln(20) / opaqueDistance
-            float farClip = 0.0f;          ///< the client's far clip, in yards
-            bool colourValid = false;      ///< colour is this frame's (a sane ramp was made from the fog)
-            float colour[3] = {};          ///< the retail fog's colour at the opaque distance along the view
-        };
-
         enum Reason : uint32_t
         {
-            kNoScene, kSceneOff, kSizes, kNoLight, kNotRetail, kOverride, kViewerFog, kInterior, kGpu, kNoPass, kNoTexture, kReasons
+            kNoScene, kSceneOff, kSizes, kNoFogState, kFogInactive, kNoRecord, kGpu, kNoPass, kNoTexture, kReasons
         };
 
         /// The world's projection and viewport in SceneApi.h's terms, read from the client's device (CGxDevice::m_projNative,
@@ -126,7 +110,7 @@ namespace wxl_modern_adt::fog
             uint32_t typeCount = 0;
         };
 
-        // --- FogFrame.cpp: the frame's state, the light state at the camera, the views ---
+        // --- FogFrame.cpp: the frame, the fog state of wxl.scene.fog and what the passes kept of it ---
 
         /// This frame: the client's fog is taken off the opaque world (active), and whether the pass has run.
         extern bool g_active;
@@ -136,36 +120,50 @@ namespace wxl_modern_adt::fog
         extern bool g_inWorld;
         extern uint32_t g_frameDraws, g_frameWorld, g_frameModels;
 
-        /// The fog of the last frame drawn: what the draws after the pass and the logs read.
-        extern FrameFog g_state;
-        /// The fog we hand the client, watched each frame: the ramp's k (from the opaque distance), the sky fog we put in
-        /// DNInfo::m_fog, the client's own. Aberrant (not finite, an end at or under its start, under 10 yards, a k past 0.3:
-        /// opaque nearer than 10 yards) is never handed on and told once with everything; the minute's extremes told.
+        /// The opaque distance of the state the last height fog pass drew with, for the logs.
+        extern float g_opaque;
+        /// The fog we hand the client, watched each frame: the ramp's k (wxl.scene.fog's density), the sky fog we put in
+        /// DNInfo::m_fog, the client's own. Aberrant (not finite, an end under 10 yards) is never handed on and told once with
+        /// everything; the minute's extremes told.
         extern bool g_fogBadTold, g_clientFogBadTold;
         extern float g_minOpaque, g_maxK, g_minLateEnd, g_minClientEnd;
         extern uint32_t g_rampRefused, g_lateRefused;
         extern bool g_told[kReasons];
+        /// The light state the record of this frame was made from is the one held (wxl.scene.fog lightHeld).
         extern bool g_heldThisFrame;
-        /// This frame's record, for the fog wall's colour (valid while g_recordFrame is this frame).
+        /// The record this frame's passes drew with, for the fog wall's colour and the water (valid while g_recordFrame is
+        /// this frame).
         extern FogRecord g_record;
         extern uint32_t g_recordFrame;
-        /// The light state at the camera of the frame (CameraState), for the native wall's sun.
-        extern WXL_LightState g_frameState;
-        extern uint32_t g_frameStateFrame;
+        /// The light colours of the last record a pass drew with (wxl.scene.fog ambient and direct), for the native wall's sun
+        /// and its volumes' ambient; g_lightFrame ~0 before any.
+        extern float g_ambient[3], g_direct[3];
+        extern uint32_t g_lightFrame;
 
         int32_t MapId();
         void Tell(Reason reason, const char* why);
         DayNight::DNInfo& Info();
         wxl::Scene* SceneNow();
+        /// wxl.scene.fog's state of this frame in `out`; false (told once) when the service is not published or its state
+        /// lacks the members the drawing reads.
+        bool ReadFog(WXL_SceneFogState& out);
+        /// This frame's state with a record (ReadFog, recordValid): the light it was made from kept (g_heldThisFrame,
+        /// g_ambient, g_direct), the fog style at `camera` chosen for the wall and the volumes. False: no record this frame.
+        bool FrameFog(WXL_SceneFogState& out, const C3Vector& camera);
+        /// The state's record as the passes read it.
+        FogRecord RecordIn(const WXL_SceneFogState& state);
+        /// The state's view rows (world axes to view space, and back); false when it holds none this frame.
+        bool ViewOf(const WXL_SceneFogState& state, float (&toView)[3][4], float (&toWorld)[3][4]);
+        /// Whether wxl.light has a state at the camera (the world is lit by the retail tables), and its LightParams set.
         bool RetailServed(uint32_t* paramsId = nullptr);
         /// The liquid type the camera is under, 0 when none.
         int32_t UnderwaterLiquid();
-        bool ViewRows(float (&toView)[3][4], float (&toWorld)[3][4]);
         C3Vector CameraPosition();
-        FogScene SceneOf(const C3Vector& camera);
-        bool CameraState(WXL_LightState& state, const C3Vector& camera);
-        void PublishFrame(const FogRecord& record, const WXL_LightState& state, const RecordNotes& notes, uint32_t servedParams,
-                          const C3Vector& camera);
+        /// Whether the map is one whose sky is never meant to be seen (a cavern): its sky covered at every angle.
+        bool ClosedMap();
+        /// Whether the sky (the cleared depth) is covered by the view's end colour: the far clip cut short by the scene
+        /// (what the cut opens would show the client's sky dome through the far walls), or a closed map.
+        bool CoverSky(const WXL_SceneFogState& state);
 
         // --- FogInstall.cpp: what is installed and followed ---
 
@@ -184,17 +182,18 @@ namespace wxl_modern_adt::fog
 
         extern Row30 g_row30;
         extern bool g_swapped;
+        /// The ramp of the state the last height fog pass drew with (wxl.scene.fog rampValid, rampRow, colour): the retail
+        /// fog as the client's ramp draws it, for the draws that write no depth and the draws after the pass.
         extern bool g_retailRowValid;
         extern float g_retailRow[4];
         extern float g_retailColour[3];
-        bool SaneRow(const float (&row)[4]);
-        bool SkyFog(const char*& why, Reason& reason);
         void SetRow(uintptr_t at);
         void AfterSetFog(float start, float end, float rate);
         void SwapLiquidFog(bool on);
         void AfterFogEnabled(uint32_t on);
         CImVector ColourInt(const float (&rgb)[3]);
-        void RetailRows(const FogRecord& record, float opaque);
+        /// The height fog pass draws with `state`: its ramp kept for the client's draws, its opaque distance for the logs.
+        void TakeRamp(const WXL_SceneFogState& state);
         void OutdoorRows(float (&row)[4], float (&colour)[4], CImVector& colourInt);
         void GiveFogBack();
 
@@ -210,8 +209,8 @@ namespace wxl_modern_adt::fog
         /// The draws after the pass (the second liquid pass, the ripples, weather, CM2Scene::Draw(1): the blended models,
         /// the models fading between levels of detail among them) read the client's sky fog (DNInfo::m_fog: SetFogParams for
         /// models, Liquid::CClientEnv::SetupFogAndLight for liquids) when they draw: while they do, it is the retail fog as
-        /// the client's ramp draws it (start 0, end 64 s_fogMul / k, rate 64: within 0.2 of exp(-k z) at 5 e-folds, k the
-        /// published density, the colour the retail one at the opaque distance; a chosen approximation as for the depthless draws).
+        /// the client's ramp draws it (start 0, end n s_fogMul / k, rate n, with n and k from wxl.scene.fog's ramp row, the
+        /// colour its colour at the opaque distance; the approximation the scene chose, as for the depthless draws).
         extern bool g_late;
         extern LateSnapshot g_snapNow, g_snapLast;
         extern wxl::Hook<DrawFn> g_draw;
@@ -242,8 +241,8 @@ namespace wxl_modern_adt::fog
         extern uint32_t g_sceneProjectionFrame;
         extern NativeTally g_nativeTally;
         /// The world's projection as the world was drawn: read at a liquid pass, inside CGWorldFrame::OnWorldRender's
-        /// own viewport (its depth range 0..0.94: fog/WorldDepth.hpp). FFX::DoPass and OnWorldSceneEnd come after the client
-        /// put the outer viewport back (0..1): a native pass written there reads the window's depth with the world's range.
+        /// own viewport (its depth range 0..0.94: wxl/d3d9/WorldDepth.hpp). FFX::DoPass and OnWorldSceneEnd come after the
+        /// client put the outer viewport back (0..1): a native pass written there reads the window's depth with the world's range.
         extern NativeProjection g_worldProjection;
         extern uint32_t g_worldProjectionFrame;
         const wxl::GxNative* NativeNow();
@@ -254,14 +253,6 @@ namespace wxl_modern_adt::fog
 
         // --- FogWallCall.cpp: the fog wall's call ---
 
-        /// The world's view rows, taken where the world's camera is still on the device (FFX::DoPass, OnWorldSceneEnd): after
-        /// CGWorldFrame::OnWorldRender, CGWorldFrame::RenderWorld (0x004FAF90) puts back the projection and the view it found
-        /// on entry (saved from the device at its start, set again through the device's vtable +0xA0 and +0xA4,
-        /// XformSetProjection 0x00689040 and XformSetView 0x00689050), before the core's OnWorldRenderEnd: not the world's.
-        extern float g_sceneToWorld[3][4];
-        /// Their inverse, world axes to view space (the native wall's history).
-        extern float g_sceneToView[3][4];
-        extern uint32_t g_sceneRowsFrame;
         void Wall(const char* where, bool onDevice);
     }
 }

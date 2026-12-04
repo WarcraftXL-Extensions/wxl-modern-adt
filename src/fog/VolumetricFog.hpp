@@ -13,7 +13,7 @@
 #pragma once
 
 #include "fog/FogWallShape.hpp"
-#include "fog/RetailFogModel.hpp"
+#include "fog/RetailFogPixel.hpp"
 
 #include "wxl/abi/GxNative.h"
 
@@ -121,7 +121,7 @@ namespace wxl_modern_adt::fog::volumetric
         float noiseA[3] = {}, noiseB[2] = {};  ///< the noise's two layers' offsets (tiles, the camera folded in, wrapped)
     };
 
-    /// A liquid fog volume (a liquid of a visual-only LiquidMaterial: fog/RetailFogModel.hpp VolumeParams) as a column of
+    /// A liquid fog volume (a liquid of a visual-only LiquidMaterial: fog/LiquidFogModel.hpp VolumeParams) as a column of
     /// froxels under its surface, the liquid fog program's opacity (liquidfog 004.asm) read as a density.
     struct LiquidFog
     {
@@ -160,7 +160,7 @@ namespace wxl_modern_adt::fog::volumetric
     inline constexpr uint32_t kMaxVfogs = 16;
     /// How far under its surface a liquid fog reaches (a chosen value: the liquid fog program fogs down to the scene behind it).
     inline constexpr float kLiquidDepth = 60.0f;
-    /// One liquid cell (fog/RetailFogModel.hpp kCellYards), the liquid fog noise's grid.
+    /// One liquid cell (fog/LiquidFogModel.hpp kCellYards), the liquid fog noise's grid.
     inline constexpr float kLiquidCell = 33.333332f * 0.125f;
 
     /// The block for a frame; `left` the frontier's parts that did not fit (0: all of them). `sources` (null: none) follow the

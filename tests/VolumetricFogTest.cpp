@@ -6,8 +6,10 @@
 #include "Check.hpp"
 #include "fog/FogWallShape.hpp"
 #include "fog/VolumeFogData.hpp"
+#include "fog/NativeDepth.hpp"
 #include "fog/VolumetricFog.hpp"
-#include "fog/WorldDepth.hpp"
+
+#include "wxl/d3d9/WorldDepth.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -20,6 +22,7 @@ namespace
     using namespace test;
     using namespace wxl_modern_adt::fog;
     using namespace wxl_modern_adt::fog::volumetric;
+    namespace world_depth = ::wxl::d3d9::world_depth;
 
     /// A camera at `camera` looking along +x (world), level: view x = world -y, view y = world z, view z = world x.
     View LookingEast(const float (&camera)[3])
@@ -295,55 +298,55 @@ int main()
         Check(g.noiseA[0] >= 0.0f && g.noiseA[0] < 1.0f && std::fabs(g.noiseA[0] - f.noiseA[0]) > 1.0e-4f, "the noise drifts with the clock");
     }
 
-    // The game's own depth (fog/WorldDepth.hpp).
+    // The game's own depth (wxl/d3d9/WorldDepth.hpp, and fog/NativeDepth.hpp for the renderer's frame block).
     {
         // The game's own depth. The numbers of the world's projection as the game logged them on map 2863
         // (wxl-core.log 2026-11-21 05:17:58, "retail fog: native pass ...": zMin 0.000 zMax 0.940 projA -0.2000 projB 1.000157
-        // xScale 1.1040 yScale 1.9626) and the client's far depth of the world (Wow.exe 0x00ADEEE4: D7 A3 70 3F). The world
+        // xScale 1.1040 yScale 1.9626) and the client's far depth of the world (CWorld::s_viewportMaxZ: D7 A3 70 3F). The world
         // writes its depth under 0..0.94 (CGWorldFrame::OnWorldRender); at FFX::DoPass the device's viewport is the outer one
         // again (0..1). Read with 0..1, every point of the world stood within 3.3 yards of the eye: the froxels were laid over
         // the sky alone (what was seen in the game). Read with the world's range: where it is.
         {
             uint32_t bits = 0;
-            std::memcpy(&bits, &world_depth::kStockWorldZMax, 4);
-            Check(bits == 0x3F70A3D7u, "the client's far depth of the world: 0.94 (Wow.exe 0x00ADEEE4)");
+            std::memcpy(&bits, &world_depth::kStockViewportMaxZ, 4);
+            Check(bits == 0x3F70A3D7u, "the client's far depth of the world: 0.94 (CWorld::s_viewportMaxZ)");
             const float projA = -0.2f, projB = 1.000157f;
             float zMin = 0.0f, zMax = 1.0f;
-            Check(world_depth::WorldRange(0.0f, world_depth::kStockWorldZMax, zMin, zMax) && zMin == 0.0f && zMax == world_depth::kStockWorldZMax,
+            Check(world_depth::Range(0.0f, world_depth::kStockViewportMaxZ, zMin, zMax) && zMin == 0.0f && zMax == world_depth::kStockViewportMaxZ,
                   "the world's range: the device's zMin, the client's far depth");
-            Check(!world_depth::WorldRange(0.95f, world_depth::kStockWorldZMax, zMin, zMax) && zMax == world_depth::kStockWorldZMax,
+            Check(!world_depth::Range(0.95f, world_depth::kStockViewportMaxZ, zMin, zMax) && zMax == world_depth::kStockViewportMaxZ,
                   "no range from a zMin past the far depth: left as it was");
             bool kept = true, lost = true;
             for (const float yards : {1.0f, 5.0f, 50.0f, 260.0f, 800.0f, 1150.0f}) {
-                const float raw = world_depth::RawOf(yards, 0.0f, world_depth::kStockWorldZMax, projA, projB);
-                const float world = world_depth::ViewDepth(raw, 0.0f, world_depth::kStockWorldZMax, projA, projB, 1.0e9f);
+                const float raw = world_depth::RawOf(yards, 0.0f, world_depth::kStockViewportMaxZ, projA, projB);
+                const float world = world_depth::ViewDepth(raw, 0.0f, world_depth::kStockViewportMaxZ, projA, projB, 1.0e9f);
                 const float device = world_depth::ViewDepth(raw, 0.0f, 1.0f, projA, projB, 1.0e9f);
                 kept = kept && std::fabs(world - yards) <= 0.01f * yards + 0.01f;
                 lost = lost && device < 3.33f;
             }
             Check(kept, "the world's depth read with the world's range: 1 to 1150 yards back within 1 %");
             Check(lost, "...read with the device's after the world (0..1): all of it within 3.33 yards of the eye (the bug)");
-            Check(world_depth::ViewDepth(1.0f, 0.0f, world_depth::kStockWorldZMax, projA, projB, 1.0e9f) == 1.0e9f &&
-                      world_depth::ViewDepth(world_depth::kStockWorldZMax, 0.0f, world_depth::kStockWorldZMax, projA, projB, 1.0e9f) == 1.0e9f,
+            Check(world_depth::ViewDepth(1.0f, 0.0f, world_depth::kStockViewportMaxZ, projA, projB, 1.0e9f) == 1.0e9f &&
+                      world_depth::ViewDepth(world_depth::kStockViewportMaxZ, 0.0f, world_depth::kStockViewportMaxZ, projA, projB, 1.0e9f) == 1.0e9f,
                   "the cleared depth (1) and the far plane: the sky either way");
         }
         // The range from the renderer's frame block (wxl.gxnative v3, the world's viewport as CGWorldFrame::OnWorldRender
-        // sets it: 0, 1, 0, 1 within the outer one, zMax 0x00ADEEE4) gives the parameters' row 14 the very bytes the device's zMin
+        // sets it: 0, 1, 0, 1 within the outer one, zMax CWorld::s_viewportMaxZ) gives the parameters' row 14 the very bytes the device's zMin
         // and the client's far depth gave (the froxels' images unchanged).
         {
-            const float block[6] = {0.0f, 1.0f, 0.0f, 1.0f, 0.0f, world_depth::kStockWorldZMax};
+            const float block[6] = {0.0f, 1.0f, 0.0f, 1.0f, 0.0f, world_depth::kStockViewportMaxZ};
             float zMin = -1.0f, zMax = -1.0f, uv[4] = {};
-            const bool fromBlock = world_depth::RangeOfBlock(block, zMin, zMax, uv);
+            const bool fromBlock = native_depth::RangeOfBlock(block, zMin, zMax, uv);
             float zMin2 = 0.0f, zMax2 = 1.0f;
-            world_depth::WorldRange(0.0f, world_depth::kStockWorldZMax, zMin2, zMax2);
+            world_depth::Range(0.0f, world_depth::kStockViewportMaxZ, zMin2, zMax2);
             const float rowA[2] = {zMin, 1.0f / (zMax - zMin)}, rowB[2] = {zMin2, 1.0f / (zMax2 - zMin2)};
-            Check(fromBlock && std::memcmp(rowA, rowB, sizeof rowA) == 0, "the frame block's range: row 14 bit for bit as the device's and 0x00ADEEE4");
+            Check(fromBlock && std::memcmp(rowA, rowB, sizeof rowA) == 0, "the frame block's range: row 14 bit for bit as the device's and CWorld::s_viewportMaxZ");
             Check(uv[0] == 0.0f && uv[1] == 0.0f && uv[2] == 1.0f && uv[3] == 1.0f, "the frame block's viewport: the whole target (v down)");
             const float inner[6] = {0.1f, 0.9f, 0.2f, 0.8f, 0.0f, 0.94f};
-            Check(world_depth::RangeOfBlock(inner, zMin, zMax, uv) && uv[0] == 0.1f && uv[1] == 1.0f - 0.8f && uv[2] == 0.9f && uv[3] == 1.0f - 0.2f,
+            Check(native_depth::RangeOfBlock(inner, zMin, zMax, uv) && uv[0] == 0.1f && uv[1] == 1.0f - 0.8f && uv[2] == 0.9f && uv[3] == 1.0f - 0.2f,
                   "a world's viewport inside the target: u from x, v from 1 - y");
             const float bad[6] = {0.0f, 1.0f, 0.0f, 1.0f, 0.5f, 0.5f};
-            Check(!world_depth::RangeOfBlock(bad, zMin, zMax, uv), "an empty depth range: none");
+            Check(!native_depth::RangeOfBlock(bad, zMin, zMax, uv), "an empty depth range: none");
         }
     }
     return Result();

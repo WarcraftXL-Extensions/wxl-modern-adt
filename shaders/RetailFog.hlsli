@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The newer client's height fog, one record, as src/fog/RetailFogModel.cpp computes it (the tests hold that file to the
+// The newer client's height fog, one record, as src/fog/RetailFogPixel.hpp computes it (the tests hold that file to the
 // disassembly): the loop of asm/pixel/liquidfog/000.asm l.61-202 (the disassembled liquid fog pixel program), the same in every world program.
-// The record is the 14 rows f[0..13] of CB5 the programs read, in c0-c13 of the including program; which LightData column
-// fills each row is in RetailFogModel.cpp (a chosen reading where no source gives it).
+// The record is the 14 rows f[0..13] of CB5 the programs read, in c0-c13 of the including program, as wxl.scene.fog publishes it;
+// which LightData column fills each row is the scene extension's (a chosen reading where no source gives it).
 
 // A native program (shaders/native/fog.hlsl) declares the record itself (a static array filled from its parameter block)
 // before it includes this file; the Direct3D 9 programs take it from c0-c13.
@@ -59,7 +59,7 @@ void RetailFog(float3 rel, out float t, out float3 colour)
     }
     // Ours, not retail's (f[7].yz and f[1].yzw, which its loop does not read here): the view's end ramp, a smoothstep from
     // f[7].y over 1 / f[7].z yards along the ray to opaque, into f[1].yzw over the retail fog: lerp(view colour,
-    // lerp(colour, surface, t), v) (RetailFogModel.cpp Evaluate).
+    // lerp(colour, surface, t), v) (RetailFogPixel.hpp Evaluate).
     if (FogRecord[7].z > 0.0)
     {
         float vx = saturate((len - FogRecord[7].y) * FogRecord[7].z);

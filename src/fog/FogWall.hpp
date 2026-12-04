@@ -10,7 +10,7 @@
 
 #pragma once
 
-#include "fog/RetailFogModel.hpp"
+#include "fog/RetailFogPixel.hpp"
 #include "fog/VolumetricFog.hpp"
 
 #include <d3d9.h>

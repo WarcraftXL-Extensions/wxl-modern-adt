@@ -149,11 +149,8 @@ namespace wxl_modern_adt::fog
             // Draw volumetric fog and mist immediately after the world's transparent M2 pass (CM2Scene::Draw 1),
             // before 3D overhead unit names render, so names sit cleanly in front of distant mist with zero depth halo.
             void* const worldM2Scene = *reinterpret_cast<void* const*>(off::World::s_m2Scene);
-            if (wasPass1 && g_inWorld && g_drawn && call.template Arg<0>() == worldM2Scene) {
-                if (ViewRows(g_sceneToView, g_sceneToWorld))
-                    g_sceneRowsFrame = g_frames;
+            if (wasPass1 && g_inWorld && g_drawn && call.template Arg<0>() == worldM2Scene)
                 Wall("after transparent models (CM2Scene::Draw 1): before 3D overhead unit names, with the world's camera", true);
-            }
         });
         g_weatherBefore = wxl::Intercept<void(__cdecl*)(), off::CWorldScene::RenderWeather>().Before([](auto&) {
             g_cat = kCatWeather;
@@ -202,9 +199,7 @@ namespace wxl_modern_adt::fog
         void __cdecl FfxDoPassDetour()
         {
             if (g_inWorld) {
-                // The world's view, now on the device (RenderWorld resets it only after OnWorldRender).
-                if (ViewRows(g_sceneToView, g_sceneToWorld))
-                    g_sceneRowsFrame = g_frames;
+                // The world's projection is still on the device (RenderWorld resets it only after OnWorldRender).
                 Wall("before the client's full-screen effects (FFX::DoPass 0x008C1010, the end of CGWorldFrame::OnWorldRender): after the "
                      "water and the transparent things, with the world's camera", true);
             }

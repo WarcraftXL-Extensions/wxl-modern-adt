@@ -4,7 +4,7 @@
 
 #pragma once
 
-#include "fog/RetailFogModel.hpp"
+#include "fog/RetailFogPixel.hpp"
 #include "water/WaterModel.hpp"
 
 #include "wxl/abi/GxNative.h"

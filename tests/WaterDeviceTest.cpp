@@ -7,6 +7,8 @@
 #include "Check.hpp"
 #include "water/WaterDevice.hpp"
 
+#include "wxl/d3d9/SceneDepth.hpp"
+
 #include <d3d9.h>
 #include <windows.h>
 
@@ -190,7 +192,7 @@ int main()
     IDirect3DTexture9* copy = nullptr;
     UINT w = 0, h = 0;
     D3DFORMAT format = D3DFMT_UNKNOWN;
-    uint32_t cache[0x80];
+    uint32_t cache[wxl::d3d9::kSamplerStateCount];
     for (uint32_t& c : cache)
         c = 7;
     bool copied = true, bound = true;
@@ -213,17 +215,17 @@ int main()
     IDirect3DBaseTexture9* on12 = nullptr;
     IDirect3DBaseTexture9* on13 = nullptr;
     dev->GetTexture(device::kColourSlot, &on12);
-    dev->GetTexture(device::kDepthSlot, &on13);
+    dev->GetTexture(wxl::d3d9::kSceneDepthSampler, &on13);
     Check(on12 == clientTexture && on13 == nullptr, "afterwards samplers 12 and 13 hold what the client's cache says");
     if (on12)
         on12->Release();
     if (on13)
         on13->Release();
     bool marked = true;
-    const uint32_t slots[2] = {device::kColourSlot, device::kDepthSlot};
+    const uint32_t slots[2] = {device::kColourSlot, wxl::d3d9::kSceneDepthSampler};
     for (uint32_t slot : slots)
-        for (uint32_t entry : device::kSamplerEntries)
-            marked = marked && cache[slot + entry] == device::kUnknown;
+        for (uint32_t entry : wxl::d3d9::kSamplerStateEntries)
+            marked = marked && cache[slot + entry] == wxl::d3d9::kSamplerStateUnknown;
     Check(marked && cache[0] == 7 && cache[11 + 0x02] == 7, "the client's cached sampler states of 12 and 13 are marked unknown, and only those");
 
     vtable = *reinterpret_cast<void***>(dev);
@@ -259,8 +261,8 @@ int main()
         onSlot->Release();
     device::RestoreNormal(dev, nullptr, cache);
     bool normalMarked = true;
-    for (uint32_t entry : device::kSamplerEntries)
-        normalMarked = normalMarked && cache[device::kNormalSlot + entry] == device::kUnknown;
+    for (uint32_t entry : wxl::d3d9::kSamplerStateEntries)
+        normalMarked = normalMarked && cache[device::kNormalSlot + entry] == wxl::d3d9::kSamplerStateUnknown;
     Check(normalMarked, "sampler 11's cached states marked unknown once given back");
 
     if (copy)

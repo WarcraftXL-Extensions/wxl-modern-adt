@@ -6,7 +6,6 @@
 #include "Check.hpp"
 #include <windows.h>
 
-#include "fog/RetailFogModel.hpp"
 #include "fog/VolumeFogData.hpp"
 #include "fog/VolumeLightGrid.hpp"
 

@@ -29,7 +29,7 @@ float4 Lens : register(c15);
 float4 Window : register(c16);
 float4 ToWorld[3] : register(c17);
 // x: how much of the view's end colour covers the sky (the cleared depth) when RetailViewDistance cuts the client's far clip
-// (fog/ViewDistance.hpp), 0: the sky untouched; y: the count's mode (1 only the pixels covered at full opacity kept, 2 only
+// (wxl.scene.fog viewCut), 0: the sky untouched; y: the count's mode (1 only the pixels covered at full opacity kept, 2 only
 // the sky's); z, w: the sines of the elevations the cover fades over, full below z, none above w (an open map: the cut opens
 // near the horizon, the sky above stays the sky; a closed one: 2, 3, past every sine: every angle covered).
 float4 Sky : register(c20);

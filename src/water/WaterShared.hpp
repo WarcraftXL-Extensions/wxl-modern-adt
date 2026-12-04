@@ -21,7 +21,7 @@
 
 namespace wxl_modern_adt::water::detail
 {
-    inline constexpr DWORD kColourSlot = 12, kDepthSlot = 13;
+    inline constexpr DWORD kColourSlot = 12;
     inline constexpr uint32_t kFirstRow = 8, kRows = 14;
 
     using DrawFn = void(__fastcall*)(void* self, void* edx, void* env, void* geom, void* anim, void* camera, void* world,

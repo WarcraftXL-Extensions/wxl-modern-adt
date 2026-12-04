@@ -6,7 +6,7 @@
 // objects are released, the pass drawing again after it.
 
 #include "Check.hpp"
-#include "fog/RetailFogModel.hpp"
+#include "FogRecords.hpp"
 #include "fog/VolumeFogData.hpp"
 #include "fog/VolumeFogDevice.hpp"
 
@@ -72,9 +72,7 @@ namespace
     device::VolumeFogFrame Frame()
     {
         device::VolumeFogFrame f{};
-        WXL_LightState none{};
-        none.valid = 1;
-        const FogRecord record = RecordOf(none, FogScene{});   // densities 0: T = 1 everywhere
+        const FogRecord record = test::ClearRecord();   // densities 0: T = 1 everywhere
         std::memcpy(f.march[0], record.f, sizeof record.f);
         const float rows[][4] = {
             {0.0f, 1.0f, kA, kB},                                // c14 depth range

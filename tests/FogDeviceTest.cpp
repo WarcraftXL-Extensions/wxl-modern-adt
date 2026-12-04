@@ -5,8 +5,9 @@
 // where the core writes its detours, are left as they were), and a Reset that succeeds once the block is released.
 
 #include "Check.hpp"
+#include "FogRecords.hpp"
 #include "fog/FogDevice.hpp"
-#include "fog/RetailFogModel.hpp"
+#include "fog/RetailFogPixel.hpp"
 
 #include <d3d9.h>
 #include <windows.h>
@@ -66,17 +67,16 @@ namespace
         return ok;
     }
 
-    WXL_LightState RedFog()
+    /// The record wxl.scene.fog publishes for a red fog (FogDensity and FogHeightDensity 5, 0.005 a yard; FogHeightScaler
+    /// 0.001; the near colours only, every one red) from a camera at the height plane.
+    FogRecord RedFog()
     {
-        WXL_LightState s{};
-        s.valid = 1;
-        s.fogDensity = 5.0f;          // 0.005 a yard
-        s.fogHeightDensity = 5.0f;
-        s.fogHeightScaler = 0.001f;
-        s.endFogColorDistance = 0.0f; // the near colours
-        s.skyFog = {1.0f, 0.0f, 0.0f};
-        s.fogHeightColor = {1.0f, 0.0f, 0.0f};
-        return s;
+        test::Registers r;
+        r.density = 5.0f * 0.001f;
+        r.heightDensity = 5.0f * 0.001f;
+        r.heightScaler = 0.001f;
+        r.sky[0] = r.farColour[0] = r.height[0] = r.farHeight[0] = 1.0f;
+        return test::RecordOf(r);
     }
 }
 
@@ -130,7 +130,7 @@ int main()
 
     const float z = 200.0f;
     IDirect3DTexture9* depth = DepthOf(dev, z);
-    const FogRecord record = RecordOf(RedFog(), FogScene{});
+    const FogRecord record = RedFog();
     device::FogPass fog{};
     std::memcpy(fog.record, record.f, sizeof fog.record);
     const float depthRange[4] = {0.0f, 1.0f, kA, kB};

@@ -20,7 +20,7 @@
 // there); 2, 3 and 4 always by address (LoadVolume filters them).
 //
 // The parameter block (VolumetricParams in src/fog/VolumetricFog.hpp, rows of 4 floats):
-//   0-13   the height fog's record (fog/RetailFogModel.hpp): the fog's colour at a point (RetailFog.hlsli), the sun's way
+//   0-13   the height fog's record (wxl.scene.fog, fog/RetailFogPixel.hpp): the fog's colour at a point (RetailFog.hlsli), the sun's way
 //   14     zMin, 1 / (zMax - zMin), projA, projB          the world's projection (SceneApi.h's terms)
 //   15     xScale, yScale, 1 / target width, 1 / target height
 //   16     u0, v0, 1 / (u1 - u0), 1 / (v1 - v0)            the world's viewport in the target (v down)

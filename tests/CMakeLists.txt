@@ -234,15 +234,15 @@ set_tests_properties(wxl-modern-adt-water-device PROPERTIES SKIP_RETURN_CODE 77 
 wxl_add_unit_test(wxl-modern-adt-water-effects SOURCES WaterEffectsTest.cpp ${PROJECT_SOURCE_DIR}/src/effects/Sprays.cpp
                   INCLUDE ${PROJECT_SOURCE_DIR}/src)
 
-# The retail fog: the record a LightData row makes and its height fog against numbers from the disassembly, the fog volumes'
-# formulas and surface, the native pass's parameter block.
-wxl_add_unit_test(wxl-modern-adt-retail-fog SOURCES RetailFogTest.cpp ${PROJECT_SOURCE_DIR}/src/fog/RetailFogModel.cpp
+# The retail fog's drawing: the height fog of the records wxl.scene.fog publishes against numbers from the disassembly, the
+# fog volumes' formulas and surface, the native pass's parameter block.
+wxl_add_unit_test(wxl-modern-adt-retail-fog SOURCES RetailFogTest.cpp ${PROJECT_SOURCE_DIR}/src/fog/LiquidFogModel.cpp
                   INCLUDE ${PROJECT_SOURCE_DIR}/src)
 # The fog wall at a map's frontier: the shapes' signed distance, its grid and coding, the march, the server's boundary file.
-# The fog styles: the file read or refused, the style chosen by map, zone, area and place, applied to a light state, the
-# identity leaving the record to the bit, the shipped fog_styles.json giving the retail fog.
+# The fog styles of the drawing: the file read or refused, the style chosen by map, zone, area and place, the shipped
+# fog_styles.json giving the wall and the volumes as shipped but on map 2863.
 wxl_add_unit_test(wxl-modern-adt-fog-styles SOURCES FogStylesTest.cpp ${PROJECT_SOURCE_DIR}/src/fog/FogStyles.cpp
-                  ${PROJECT_SOURCE_DIR}/src/fog/RetailFogModel.cpp INCLUDE ${PROJECT_SOURCE_DIR}/src)
+                  INCLUDE ${PROJECT_SOURCE_DIR}/src)
 target_compile_definitions(wxl-modern-adt-fog-styles PRIVATE "WXL_FOG_STYLES_FILE=\"${PROJECT_SOURCE_DIR}/fog_styles.json\"")
 
 wxl_add_unit_test(wxl-modern-adt-fog-wall SOURCES FogWallTest.cpp ${PROJECT_SOURCE_DIR}/src/fog/FogWallShape.cpp
@@ -255,6 +255,6 @@ wxl_add_unit_test(wxl-modern-adt-volumetric-fog SOURCES VolumetricFogTest.cpp ${
 # The volumetric fogs' data: _fogs.wdt read from a made-up file and, with WXL_FOGS_DIR (a world/maps/2706 folder), from map
 # 2706's own; the boxes, rays, fades, noise and the lamps' grid summed from made-up wxl.maplight lamps (the surfaces' curve).
 set(WXL_FOGS_DIR "$ENV{WXL_FOGS_DIR}" CACHE PATH "A world/maps/2706 folder holding 2706_fogs.wdt")
-wxl_add_unit_test(wxl-modern-adt-volume-fog SOURCES VolumeFogTest.cpp ${PROJECT_SOURCE_DIR}/src/fog/VolumeFogData.cpp ${PROJECT_SOURCE_DIR}/src/fog/RetailFogModel.cpp
+wxl_add_unit_test(wxl-modern-adt-volume-fog SOURCES VolumeFogTest.cpp ${PROJECT_SOURCE_DIR}/src/fog/VolumeFogData.cpp
                   ${PROJECT_SOURCE_DIR}/src/fog/VolumeLightGrid.cpp INCLUDE ${PROJECT_SOURCE_DIR}/src)
 set_tests_properties(wxl-modern-adt-volume-fog PROPERTIES ENVIRONMENT "WXL_FOGS_DIR=${WXL_FOGS_DIR}")

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The newer client's fog on retail maps: the height fog and the fog volumes (see RetailFogModel.hpp for the formulas).
+// The newer client's fog on retail maps: the height fog and the fog volumes drawn from the fog state wxl-modern-scene
+// publishes (wxl.scene.fog: the record, the ramp for the client's draws, the view, the light at the camera), see
+// RetailFogPixel.hpp and LiquidFogModel.hpp for the formulas.
 //
 // How it is drawn. The 3.3.5 client fogs every batch in its vertex program (a ramp of the view depth, one colour), so the
 // retail fog, whose colour turns with the height, the distance and the sun, cannot go into its programs (the models' and
@@ -11,15 +13,13 @@
 // by SetFogParams 0x00873210 and sent by SetFogEnabled) made (0, 1, 1, 0), fog = 1; the opaque liquids (liquid pass 0) drawn
 // with the sky's fog pushed past the far clip. After the pass the client's fog is back: everything transparent (water,
 // particles, transparent models) is fogged by the client at its own depth, with the client's ramp fitted to the retail
-// curve (FogCalibration); nothing transparent is fogged by the depth behind it. The fog volumes are drawn right after, at
-// the same moment, before the water's copy of the scene (RetailWater), so the water refracts both.
+// curve (the ramp row of wxl.scene.fog); nothing transparent is fogged by the depth behind it. The fog volumes are drawn
+// right after, at the same moment, before the water's copy of the scene (RetailWater), so the water refracts both.
 //
-// Only where the client's own fog is the sky's (no scripted override, not under a liquid, not in a map object's fog), the
-// light is a retail set read from the retail tables, and wxl.scene's depth is there; otherwise the client's fog, told once.
+// Only where wxl.scene.fog says the retail fog is the world's (a retail light set, no scripted override, not under a liquid)
+// and wxl.scene's depth is there; otherwise the client's fog, told once.
 
 #pragma once
-
-#include "fog/RetailFogModel.hpp"
 
 #include <string>
 
@@ -27,8 +27,8 @@
 
 namespace wxl_modern_adt::fog
 {
-    /// This frame's evaluated height fog record (including fog styles), when valid; false otherwise.
-    bool LastFogRecord(FogRecord& out);
+    /// Whether this frame's passes drew with the record of wxl.scene.fog (the water's native pass is fogged by it then).
+    bool RecordDrawn();
     /// The height fog and the fog volumes (both on with the extension's Enabled setting), and the late draws (RetailFogLateDraws,
     /// RetailFogLateDrawsMask); followed live. The unfogged draws always take the retail fog.
     void Configure(bool on, bool lateDraws, int lateMask);
@@ -46,7 +46,8 @@ namespace wxl_modern_adt::fog
     /// A liquid pass is about to draw (OnLiquidRender, before the retail water's copy): at the second, the passes.
     void LiquidPass(int pass);
 
-    /// The world's scene is drawn, its camera still on the device (OnWorldSceneEnd): the view rows the fog wall marches with.
+    /// The world's scene is drawn, its camera still on the device (OnWorldSceneEnd): the projection a pass at the world's end
+    /// reads.
     void WorldSceneEnd();
 
     /// The world is drawn: a frame that had no second liquid pass is fogged now (without the volumes).

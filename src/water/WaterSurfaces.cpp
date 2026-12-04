@@ -13,6 +13,7 @@
 #include "wxl/Hook.hpp"
 #include "wxl/Log.hpp"
 #include "wxl/Scene.hpp"
+#include "wxl/d3d9/SceneDepth.hpp"
 #include "wxl/offsets/Liquid.hpp"
 
 #include <cmath>
@@ -83,7 +84,7 @@ namespace wxl_modern_adt::water::detail
             CGxShader* pixel = draw::programs::RetailSurfacePixel(static_cast<uint32_t>(kind));
             if (!vertex || !pixel)
                 return Tell(kPrograms, "a retail surface program was refused"), pass();
-            if (!SlotSettled(kColourSlot) || !SlotSettled(kDepthSlot))
+            if (!SlotSettled(kColourSlot) || !SlotSettled(wxl::d3d9::kSceneDepthSampler))
                 return Tell(kSlots, "samplers 12 and 13 hold a texture the client has not sent yet"), pass();
             CGxTex* maps[4] = {};
             if (!SurfaceMaps(info, kind, maps))

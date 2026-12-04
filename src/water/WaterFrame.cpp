@@ -20,10 +20,12 @@
 #include "wxl/Light.hpp"
 #include "wxl/Log.hpp"
 #include "wxl/Scene.hpp"
+#include "wxl/SceneFog.hpp"
 #include "wxl/offsets/DayNight.hpp"
 #include "wxl/offsets/Liquid.hpp"
 
 #include <algorithm>
+#include <cstddef>
 #include <cstring>
 #include <string>
 
@@ -200,7 +202,18 @@ namespace wxl_modern_adt::water
         else
             g_nativeFrame.ocean.avgZ = 0.0f;
 
-        g_nativeFrame.hasFogRecord = fog::LastFogRecord(g_nativeFrame.fogRecord);
+        // The retail fog's record of wxl.scene.fog, when this frame's fog passes drew with it (the water is fogged as they are).
+        g_nativeFrame.hasFogRecord = false;
+        if (fog::RecordDrawn()) {
+            static const wxl::Service<wxl::SceneFog> sceneFog;
+            if (const wxl::SceneFog* fogState = sceneFog.Get()) {
+                const WXL_SceneFogState state = fogState->State();
+                g_nativeFrame.hasFogRecord =
+                    state.structSize >= offsetof(WXL_SceneFogState, record) + sizeof state.record && state.recordValid;
+                if (g_nativeFrame.hasFogRecord)
+                    std::memcpy(g_nativeFrame.fogRecord.f, state.record, sizeof g_nativeFrame.fogRecord.f);
+            }
+        }
         const bool sharedLights = (gx->ApiVersion() >= 4) && fog::SharedLightsActive(*gx);
         if (sharedLights) {
             // Shared lights (v4): read point/spot lights from NativeFrame::lights BDA instead of duplicating up to 3,072 B in NPAS params.

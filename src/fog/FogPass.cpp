@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The retail fog's frame and passes (see RetailFog.hpp for the moment and the order, RetailFogModel.hpp for the formulas): the
-// client's fog taken off the opaque world as a frame starts, the height fog and the fog volumes drawn at the second liquid pass,
-// the frame's end.
+// The retail fog's frame and passes (see RetailFog.hpp for the moment and the order, RetailFogPixel.hpp for the formulas): the
+// client's fog taken off the opaque world as a frame starts (when wxl.scene.fog says the retail fog is the world's), the height
+// fog and the fog volumes drawn at the second liquid pass with its record, the frame's end.
 
 #include "fog/FogShared.hpp"
 
 #include "draw/Gx.hpp"
 #include "draw/OwnPrograms.hpp"
 #include "fog/FogWall.hpp"
-#include "fog/ViewDistance.hpp"
 #include "fog/VolumeFog.hpp"
 
 #include "wxl/Log.hpp"
@@ -41,7 +40,8 @@ namespace wxl_modern_adt::fog
 
         /// When the pass covers most of the screen at full opacity (more than 90% of its pixels: the screen one colour),
         /// everything that sets it is told once (until it falls under half again).
-        void CheckCovered(const FogRecord& record, const WXL_LightState& state, const C3Vector& camera, uint32_t stage, uint32_t status)
+        void CheckCovered(const FogRecord& record, const WXL_SceneFogState& state, const C3Vector& camera, uint32_t stage,
+                          uint32_t status)
         {
             uint32_t pixels = 0, skyPixels = 0;
             if (!g_gpu.Counted(pixels, skyPixels) || !g_countWidth || !g_countHeight)
@@ -58,7 +58,7 @@ namespace wxl_modern_adt::fog
                                "along ({:.2f}, {:.2f}, {:.2f}); the world's draws that frame: {} (terrain, map objects and the rest {}, models "
                                "{}); the sky's cover {} (closed map {}): if the scene is not open sky there, what draws it left it empty",
                                skyShare * 100.0, camera.x, camera.y, camera.z, vm.a2, vm.b2, vm.c2, g_lastFrameDraws, g_lastFrameWorld,
-                               g_lastFrameModels, view::CoverSky() ? "on" : "off", view::ClosedMap() ? "yes" : "no");
+                               g_lastFrameModels, CoverSky(state) ? "on" : "off", ClosedMap() ? "yes" : "no");
             }
             if (skyShare < 0.5)
                 g_emptyTold = false;
@@ -69,12 +69,10 @@ namespace wxl_modern_adt::fog
             if (share < 0.85)
                 return;
             // Not on a closed map: there a screen of covered sky is an opening the cut made, looked up into.
-            g_skySuspended = view::CoverSky() && !view::ClosedMap();
+            g_skySuspended = CoverSky(state) && !ClosedMap();
             if (g_coveredTold)
                 return;
             g_coveredTold = true;
-            float farNow = 0.0f, farClient = 0.0f;
-            view::FarClips(farNow, farClient);
             const auto& f = record.f;
             const C44Matrix& v = draw::gx::Top(GxXform_View);
             wxl::Log::Warn("retail fog: {:.1f}% of the screen covered at full opacity ({}x{}); camera ({:.1f}, {:.1f}, {:.1f}), looking "
@@ -83,14 +81,30 @@ namespace wxl_modern_adt::fog
                            "height plane w {:.1f} scaler {:.5f}; colours sky ({:.3f}, {:.3f}, {:.3f}) end ({:.3f}, {:.3f}, {:.3f}); opaque "
                            "distance {:.0f}; the scene's stage {} status {}, depth range {:.6f}..{:.6f}, projA {:.6f} projB {:.6f}, xScale "
                            "{:.4f} yScale {:.4f}; under a liquid {}; the client's fog override {}; the sky's cover {}",
-                           share * 100.0, g_countWidth, g_countHeight, camera.x, camera.y, camera.z, v.a2, v.b2, v.c2, farNow, farClient,
-                           view::CoverSky() ? "yes" : "no", f[7][1], f[7][2] > 0.0f ? f[7][1] + 1.0f / f[7][2] : 0.0f, f[1][1], f[1][2],
+                           share * 100.0, g_countWidth, g_countHeight, camera.x, camera.y, camera.z, v.a2, v.b2, v.c2, state.viewDistance,
+                           state.clientFarClip, CoverSky(state) ? "yes" : "no", f[7][1], f[7][2] > 0.0f ? f[7][1] + 1.0f / f[7][2] : 0.0f,
+                           f[1][1], f[1][2],
                            f[1][3], state.paramsId, f[0][2], f[4][0], f[0][0], f[0][1], f[2][3], f[3][3], f[3][0], f[3][1], f[3][2], f[4][1],
-                           f[4][2], f[4][3], g_state.opaqueDistance, stage, status, g_lastDepthRange[0],
+                           f[4][2], f[4][3], state.opaqueDistance, stage, status, g_lastDepthRange[0],
                            g_lastDepthRange[1] != 0.0f ? g_lastDepthRange[0] + 1.0f / g_lastDepthRange[1] : 0.0f, g_lastDepthRange[2],
                            g_lastDepthRange[3], g_lastLens[0], g_lastLens[1], UnderwaterLiquid() ? "yes" : "no",
                            *reinterpret_cast<const int32_t*>(kOverrideFog) ? "set" : "not set",
                            g_skySuspended ? "suspended until the count falls under half" : "off");
+        }
+
+        /// Whether wxl.scene.fog says the retail fog is the world's this frame (a retail light set, no scripted fog, the camera
+        /// not under a liquid: the scene's lines "fog:" tell why not); else the client's fog, told once.
+        bool RetailFog()
+        {
+            WXL_SceneFogState state{};
+            if (!ReadFog(state))
+                return false;
+            if (!state.active) {
+                Tell(kFogInactive, "wxl.scene.fog says the retail fog is not the world's this frame (see wxl-modern-scene's \"fog:\" "
+                                   "lines): the client's fog");
+                return false;
+            }
+            return true;
         }
 
         /// The height fog (when the frame is active) and the volumes (when asked), drawn now.
@@ -134,24 +148,21 @@ namespace wxl_modern_adt::fog
                 Tell(kSizes, "the render target and the scene's depth differ in size: the client's fog");
                 return;
             }
-            WXL_LightState state{};
+            WXL_SceneFogState state{};
             const C3Vector camera = CameraPosition();
-            if (!CameraState(state, camera))
+            if (!FrameFog(state, camera))
                 return;
             device::FogPass fog{};
             device::VolumePass shared{};
-            if (!ViewRows(shared.toView, fog.toWorld)) {
-                Tell(kGpu, "the client's view matrix cannot be inverted this frame");
+            if (!ViewOf(state, shared.toView, fog.toWorld)) {
+                Tell(kGpu, "wxl.scene.fog holds no view rows this frame (the world's view could not be inverted)");
                 return;
             }
-            RecordNotes notes;
-            const FogRecord record = RecordOf(state, SceneOf(camera), &notes);
+            const FogRecord record = RecordIn(state);
             g_record = record;
             g_recordFrame = g_frames;
-            uint32_t servedParams = 0;
-            RetailServed(&servedParams);
             if (fogNow)
-                PublishFrame(record, state, notes, servedParams, camera);
+                TakeRamp(state);
 
             const float range = frame.zMax - frame.zMin;
             const float depthRange[4] = {frame.zMin, range != 0.0f ? 1.0f / range : 1.0f, frame.projA, frame.projB};
@@ -168,7 +179,7 @@ namespace wxl_modern_adt::fog
                     s_told = true;
                     wxl::Log::Warn("retail fog: a frame with a value not finite (depth range {}..{}, projA {}, projB {}, xScale {}, yScale {}, "
                                    "far clip {}): its passes left out, the client's fog given back",
-                                   frame.zMin, frame.zMax, frame.projA, frame.projB, frame.xScale, frame.yScale, Info().m_farClip);
+                                   frame.zMin, frame.zMax, frame.projA, frame.projB, frame.xScale, frame.yScale, state.farClip);
                 }
                 return;
             }
@@ -187,11 +198,11 @@ namespace wxl_modern_adt::fog
             // the whole sky, a view of the sky alone (looking up through Terremine's opening) turned all one colour.
             // Suspended while the last count found most of the screen covered (a depth read empty, the camera through a wall
             // into the void: the screen one colour), until a count finds it under half again.
-            fog.countSky = view::CoverSky() ? 1.0f : 0.0f;
+            fog.countSky = CoverSky(state) ? 1.0f : 0.0f;
             fog.sky[0] = g_skySuspended ? 0.0f : fog.countSky;
             // A closed map (RetailClosedMaps: a cavern, whose sky is never meant to be seen) covered at every angle: the
             // openings the cut makes in its ceiling as in its walls.
-            const bool closed = view::ClosedMap();
+            const bool closed = ClosedMap();
             fog.sky[2] = closed ? 2.0f : 0.1392f;   // sin 8 degrees
             fog.sky[3] = closed ? 3.0f : 0.4226f;   // sin 25 degrees
             // Every 30 frames, the pixels the pass covers at full opacity counted (read a few frames later).
@@ -227,11 +238,12 @@ namespace wxl_modern_adt::fog
                 std::memcpy(v.window, fog.window, sizeof fog.window);
                 std::memcpy(v.toWorld, fog.toWorld, sizeof fog.toWorld);
                 v.record = &record;
-                v.light = &state;
+                std::memcpy(v.ambient, state.ambient, sizeof v.ambient);
+                std::memcpy(v.direct, state.direct, sizeof v.direct);
                 v.camera[0] = camera.x, v.camera[1] = camera.y, v.camera[2] = camera.z;
-                const FogScene sun = SceneOf(camera);
-                std::memcpy(v.sunDir, sun.sunDir, sizeof v.sunDir);
-                v.farClip = Info().m_farClip;
+                // Toward the sun: the record's (row 8, the sun fog's way).
+                v.sunDir[0] = record.f[8][0], v.sunDir[1] = record.f[8][1], v.sunDir[2] = record.f[8][2];
+                v.farClip = state.farClip;
                 volume::Draw(v);
             }
             if (!ok && (fogNow || !g_draws.empty())) {
@@ -281,7 +293,7 @@ namespace wxl_modern_adt::fog
         void AfterPass()
         {
             g_lateArmed = true;
-            g_snapNow.opaque = g_state.opaqueDistance;
+            g_snapNow.opaque = g_opaque;
             g_snapNow.farClip = Info().m_farClip;
             g_snapNow.worldFarClip = *reinterpret_cast<const float*>(::wxl::offsets::World::s_farClip);
             if (g_lateMask & 8u) {
@@ -319,8 +331,6 @@ namespace wxl_modern_adt::fog
                                at.x, at.y, at.z, g_late ? "still in place (not given back)" : "given back");
             }
         }
-        // The view's end on retail maps (the scene's RetailViewDistance), before anything below returns.
-        view::Update(g_installed && RetailServed());
         ++g_frames;
         g_lateArmed = false;
         g_heldThisFrame = false;
@@ -336,7 +346,6 @@ namespace wxl_modern_adt::fog
         g_active = false;
         g_drawn = false;
         g_chunks.clear();
-        g_state.active = false;   // 1 again once this frame's pass is drawn
         g_terrainRows = g_batchRows = g_batchKept = g_liquidPasses = g_depthlessDraws = 0;
         g_frameNative = false;
         if (!g_heightOn || !g_installed || !g_setFog || !g_terrainFog)
@@ -356,18 +365,8 @@ namespace wxl_modern_adt::fog
                 else
                     wxl::Log::Info("retail fog: the GX stream is drawn by a renderer of its own (wxl.gxnative) and RetailFogNative is off: the client's fog");
             }
-            if (!g_nativeOn)
+            if (!g_nativeOn || !RetailFog())
                 return;
-            if (!RetailServed()) {
-                Tell(kNotRetail, "the world is not lit by a retail set of the retail tables (NativeLight): the client's fog");
-                return;
-            }
-            const char* why = "";
-            Reason reason = kViewerFog;
-            if (!SkyFog(why, reason)) {
-                Tell(reason, why);
-                return;
-            }
             g_frameNative = true;
             ++g_nativeTally.frames;
             g_active = true;
@@ -387,16 +386,8 @@ namespace wxl_modern_adt::fog
             Tell(kSceneOff, "the scene's depth is not available (see wxl-modern-scene's lines: multisampling, no INTZ): the client's fog");
             return;
         }
-        if (!RetailServed()) {
-            Tell(kNotRetail, "the world is not lit by a retail set of the retail tables (NativeLight): the client's fog");
+        if (!RetailFog())
             return;
-        }
-        const char* why = "";
-        Reason reason = kViewerFog;
-        if (!SkyFog(why, reason)) {
-            Tell(reason, why);
-            return;
-        }
         g_active = true;
     }
 

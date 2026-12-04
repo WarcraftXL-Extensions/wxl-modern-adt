@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The newer client's fog volumes (liquids of LiquidMaterial 10, its "visual only" material): their surface drawn by a port
 // of the liquid fog program with the scene's depth and the height fog, asm/pixel/liquidfog/004.asm (vertex: asm/vertex/
-// liquidfog/000.asm) of the disassembled liquid fog programs; src/fog/RetailFogModel.cpp holds the same formulas for the tests. The
+// liquidfog/000.asm) of the disassembled liquid fog programs; src/fog/LiquidFogModel.cpp holds the same formulas for the tests. The
 // opacity is that of the fog between the surface and what the scene holds behind it; blended SRCALPHA / INVSRCALPHA, depth
 // tested, not written. Compiled to vs_3_0 and ps_3_0.
 //

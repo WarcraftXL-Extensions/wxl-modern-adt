@@ -112,7 +112,7 @@ namespace wxl_modern_adt::fog::volumetric
         Put(p, 23, look.inside, look.outside, look.density, look.seaLevel);
         Put(p, 24, look.fullHeight, look.fadeHeight, look.noise, std::max(look.noiseScale, 1.0f));
         Put(p, 25, look.wind[0], look.wind[1], look.wind[2], look.detail);
-        // Towards the sun: the record's f[8] (fog/RetailFogModel.cpp: the sun fog's way); none, straight up.
+        // Towards the sun: the record's f[8] (the sun fog's way, wxl.scene.fog); none, straight up.
         float sun[3] = {0.0f, 0.0f, 1.0f};
         if (v.record) {
             const float* s = v.record->f[8];

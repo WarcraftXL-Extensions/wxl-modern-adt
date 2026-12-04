@@ -191,7 +191,7 @@ namespace wxl_modern_adt::fog::volume
 
     void Draw(const Frame& f)
     {
-        if (!draw::programs::kBuilt || !g_on || !f.device || !f.depth || !f.record || !f.light)
+        if (!draw::programs::kBuilt || !g_on || !f.device || !f.depth || !f.record)
             return;
         Load();
         if (g_defs.empty())
@@ -265,11 +265,10 @@ namespace wxl_modern_adt::fog::volume
         std::memcpy(r[17], f.toWorld, sizeof f.toWorld);
         Row(r, 20, static_cast<float>(g_steps), 1.0f / static_cast<float>(g_steps), std::min(f.farClip, kSkyReach), g_edgeNoise);
         // Lit by the light state's ambient and direct colours (a chosen value: retail lights its froxels on its compute shaders).
-        Row(r, 21, f.light->ambient.r, f.light->ambient.g, f.light->ambient.b, kPhaseG);
-        Row(r, 22, f.light->direct.r, f.light->direct.g, f.light->direct.b, 0.0f);
+        Row(r, 21, f.ambient[0], f.ambient[1], f.ambient[2], kPhaseG);
+        Row(r, 22, f.direct[0], f.direct[1], f.direct[2], 0.0f);
         Row(r, 23, f.sunDir[0], f.sunDir[1], f.sunDir[2], static_cast<float>(g_debug));
-        g_skyPeak = std::max({g_skyPeak, f.light->ambient.r + f.light->direct.r, f.light->ambient.g + f.light->direct.g,
-                              f.light->ambient.b + f.light->direct.b});
+        g_skyPeak = std::max({g_skyPeak, f.ambient[0] + f.direct[0], f.ambient[1] + f.direct[1], f.ambient[2] + f.direct[2]});
         const uint64_t ms = GetTickCount64();
         for (uint32_t i = 0; i < nearby.size(); ++i) {
             const Candidate& n = nearby[i];

@@ -3,6 +3,8 @@
 
 #include "water/WaterDevice.hpp"
 
+#include "wxl/d3d9/SceneDepth.hpp"
+
 #include <cstring>
 
 namespace wxl_modern_adt::water::device
@@ -34,28 +36,20 @@ namespace wxl_modern_adt::water::device
 
     void BindScene(IDirect3DDevice9* device, IDirect3DTexture9* colour, IDirect3DBaseTexture9* depth)
     {
-        const DWORD slots[2] = {kColourSlot, kDepthSlot};
-        IDirect3DBaseTexture9* textures[2] = {colour, depth};
-        for (int k = 0; k < 2; ++k) {
-            const DWORD filter = k == 0 ? D3DTEXF_LINEAR : D3DTEXF_POINT;
-            device->SetTexture(slots[k], textures[k]);
-            device->SetSamplerState(slots[k], D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP);
-            device->SetSamplerState(slots[k], D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
-            device->SetSamplerState(slots[k], D3DSAMP_MINFILTER, filter);
-            device->SetSamplerState(slots[k], D3DSAMP_MAGFILTER, filter);
-            device->SetSamplerState(slots[k], D3DSAMP_MIPFILTER, D3DTEXF_NONE);
-        }
+        device->SetTexture(kColourSlot, colour);
+        device->SetSamplerState(kColourSlot, D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP);
+        device->SetSamplerState(kColourSlot, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
+        device->SetSamplerState(kColourSlot, D3DSAMP_MINFILTER, D3DTEXF_LINEAR);
+        device->SetSamplerState(kColourSlot, D3DSAMP_MAGFILTER, D3DTEXF_LINEAR);
+        device->SetSamplerState(kColourSlot, D3DSAMP_MIPFILTER, D3DTEXF_NONE);
+        wxl::d3d9::BindSceneDepth(device, depth);
     }
 
     void RestoreSlots(IDirect3DDevice9* device, IDirect3DBaseTexture9* const (&restore)[2], uint32_t* samplerCache)
     {
-        const DWORD slots[2] = {kColourSlot, kDepthSlot};
-        for (int k = 0; k < 2; ++k) {
-            device->SetTexture(slots[k], restore[k]);
-            if (samplerCache)
-                for (uint32_t entry : kSamplerEntries)
-                    samplerCache[slots[k] + entry] = kUnknown;
-        }
+        device->SetTexture(kColourSlot, restore[0]);
+        wxl::d3d9::ForgetSamplerStates(samplerCache, kColourSlot);
+        wxl::d3d9::GiveBackSampler(device, restore[1], samplerCache);
     }
 
     bool Ati2Supported(IDirect3DDevice9* device)
@@ -120,8 +114,6 @@ namespace wxl_modern_adt::water::device
     void RestoreNormal(IDirect3DDevice9* device, IDirect3DBaseTexture9* restore, uint32_t* samplerCache)
     {
         device->SetTexture(kNormalSlot, restore);
-        if (samplerCache)
-            for (uint32_t entry : kSamplerEntries)
-                samplerCache[kNormalSlot + entry] = kUnknown;
+        wxl::d3d9::ForgetSamplerStates(samplerCache, kNormalSlot);
     }
 }

@@ -1,21 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The client's fog taken off the opaque world and given back (see RetailFog.hpp for the moment and the order): its rows, the
-// sky's fog, the ramp that stands for the retail fog in the draws the pass does not reach.
+// sky's fog, the ramp of wxl.scene.fog that stands for the retail fog in the draws the pass does not reach.
 
 #include "fog/FogShared.hpp"
 
 #include "draw/Gx.hpp"
-#include "fog/RetailFogModel.hpp"
 
-#include "wxl/Log.hpp"
 #include "wxl/offsets/CShaderEffect.hpp"
-#include "wxl/offsets/World.hpp"
 
 #include <algorithm>
 #include <cmath>
-#include <cstdio>
 #include <cstring>
-#include <string>
 
 namespace wxl_modern_adt::fog
 {
@@ -32,18 +27,6 @@ namespace wxl_modern_adt::fog
         DNFogInfo g_savedFog{}, g_savedInterior{};
 
         bool Near(float a, float b) { return std::fabs(a - b) <= 1.0e-3f * std::max(1.0f, std::fabs(b)); }
-        bool SameFog(const DNFogInfo& a, const DNFogInfo& b)
-        {
-            return Near(a.m_start, b.m_start) && Near(a.m_end, b.m_end) && Near(a.m_density, b.m_density);
-        }
-
-        std::string FogText(const DNFogInfo& f)
-        {
-            char text[96];
-            std::snprintf(text, sizeof text, "%.1f..%.1f rate %.2f colour %08X", f.m_start, f.m_end, f.m_density,
-                          *reinterpret_cast<const uint32_t*>(&f.m_color));
-            return text;
-        }
 
         /// The sky's fog row as SetFogParams (0x00873210) makes it: -s_fogMul / (end - start), end / (end - start), rate, 0.
         void SkyRow(float (&row)[4])
@@ -66,51 +49,6 @@ namespace wxl_modern_adt::fog
         float g_retailRow[4] = {};
         float g_retailColour[3] = {};
 
-        bool SaneRow(const float (&row)[4])
-        {
-            for (float x : row)
-                if (!std::isfinite(x))
-                    return false;
-            const float k = -row[0] * row[2];   // the ramp's k: (-k / 64) * 64
-            return row[1] == 1.0f && k > 0.0f && k <= 0.3f;
-        }
-
-        /// Whether the retail fog draws this frame. The client's fog of the camera is the sky's, or a map object's fog
-        /// (DayNight::UpdateFog: inside a group of a map object with fogs, Liquid::QueryViewerFogAndPortalDist answers its MFOG,
-        /// BuildUnderwaterFogFromMFOG 0x007ED1B0 makes DNInfo::m_fogGroup of it and m_fog and m_fogInterior become the sky's fog
-        /// moved toward it by m_interiorFogBlend): the retail sky's fog is drawn in both, as retail fogs the outside seen from
-        /// an inside; the client's fog, whichever it is, is taken off the opaque world. Not under a liquid, not under a
-        /// scripted fog: their fog is the client's.
-        bool SkyFog(const char*& why, Reason& reason)
-        {
-            const DayNight::DNInfo& info = Info();
-            if (*reinterpret_cast<const int32_t*>(kOverrideFog)) {
-                why = "a scripted fog (DayNight::SetOverrideFog) is on: the client's fog";
-                reason = kOverride;
-                return false;
-            }
-            if (const int32_t liquid = UnderwaterLiquid()) {
-                static char text[96];
-                std::snprintf(text, sizeof text, "the camera is under a liquid (type %d): the client's liquid fog", liquid);
-                why = text;
-                reason = kViewerFog;
-                return false;
-            }
-            const DayNight::CurrentLight& bands = info.m_bands;
-            const float end = std::min(bands.m_fogEnd, info.m_farClip);
-            const bool sky = Near(info.m_fog.m_end, end) && Near(info.m_fog.m_start, end * bands.m_fogStartMul) &&
-                             Near(info.m_fog.m_density, bands.m_fogRate) && SameFog(info.m_fog, info.m_fogInterior);
-            // Told when the camera goes from one to the other, with the client's numbers.
-            static int s_state = -1;
-            if (s_state != (sky ? 1 : 0)) {
-                s_state = sky ? 1 : 0;
-                wxl::Log::Info("retail fog: the camera's fog is {}: client fog {} (interior {}, map object's {} blended {:.2f}); the sky's "
-                               "bands {:.1f}..{:.1f} rate {:.2f}; the retail sky fog drawn, the client's taken off the opaque world",
-                               sky ? "the sky's" : "a map object's (inside a group with fogs)", FogText(info.m_fog), FogText(info.m_fogInterior),
-                               FogText(info.m_fogGroup), info.m_interiorFogBlend, end * bands.m_fogStartMul, end, bands.m_fogRate);
-            }
-            return true;
-        }
         void SetRow(uintptr_t at) { std::memcpy(reinterpret_cast<void*>(at), kNeutralRow, sizeof kNeutralRow); }
 
         /// CShaderEffect::SetFogParams (cdecl: start, end, rate, CImVector* colour), after it ran: its row is the sky's fog of
@@ -180,39 +118,24 @@ namespace wxl_modern_adt::fog
             return c;
         }
 
-        void RetailRows(const FogRecord& record, float opaque)
+        void TakeRamp(const WXL_SceneFogState& state)
         {
-            if (!(opaque > 0.0f)) {
+            g_opaque = state.opaqueDistance;
+            if (!(state.opaqueDistance > 0.0f)) {
                 g_retailRowValid = false;
                 return;
             }
-            const float k = std::log(20.0f) / opaque;
-            g_minOpaque = g_minOpaque > 0.0f ? std::min(g_minOpaque, opaque) : opaque;
-            g_maxK = std::max(g_maxK, k);
-            if (!std::isfinite(k) || !(k > 0.0f) || k > 0.3f) {
-                // Opaque nearer than 10 yards (or no number): such a ramp would turn every draw it reaches the fog's colour.
+            g_minOpaque = g_minOpaque > 0.0f ? std::min(g_minOpaque, state.opaqueDistance) : state.opaqueDistance;
+            g_maxK = std::max(g_maxK, state.density);
+            if (!state.rampValid || !state.colourValid) {
+                // An opaque distance whose ramp the scene refused (nearer than its bound: every draw it reached would turn the
+                // fog's colour); the scene tells it.
                 g_retailRowValid = false;
                 ++g_rampRefused;
-                if (!g_fogBadTold) {
-                    g_fogBadTold = true;
-                    const auto& f = record.f;
-                    wxl::Log::Warn("retail fog: the ramp handed to the client's draws is aberrant: opaque distance {} (k {}), not handed on; the "
-                                   "record: main density {} height density {} start {} end {} view ramp {}..{} far clip row {}; DNInfo far clip {}, "
-                                   "World far clip {}",
-                                   opaque, k, f[0][2], f[4][0], f[0][0], f[0][1], f[7][1],
-                                   f[7][2] > 0.0f ? f[7][1] + 1.0f / f[7][2] : 0.0f, f[12][0], Info().m_farClip,
-                                   *reinterpret_cast<const float*>(::wxl::offsets::World::s_farClip));
-                }
                 return;
             }
-            g_retailRow[0] = -k / kRampOrder;
-            g_retailRow[1] = 1.0f;
-            g_retailRow[2] = kRampOrder;
-            g_retailRow[3] = 0.0f;
-            const float at[3] = {opaque, 0.0f, 0.0f};
-            const FogSample s = Evaluate(record, at);
-            for (int i = 0; i < 3; ++i)
-                g_retailColour[i] = s.colour[i];
+            std::memcpy(g_retailRow, state.rampRow, sizeof g_retailRow);
+            std::memcpy(g_retailColour, state.colour, sizeof g_retailColour);
             g_retailRowValid = true;
         }
 

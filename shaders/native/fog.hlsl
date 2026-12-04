@@ -3,8 +3,8 @@
 // client's GX stream itself (wxl/abi/GxNative.h), over a full-screen triangle, at the client's second liquid pass (the
 // opaque world drawn, nothing transparent yet), as the Direct3D 9 pass (shaders/RetailFog.hlsl) is. The same arithmetic:
 // the fog itself is shaders/RetailFog.hlsli, included as it is (its record declared here, from the parameter block), the
-// pixel's position from the world's depth line for line as RetailFog.hlsl; its CPU twin is fog/RetailFogModel.cpp (Evaluate,
-// Apply) with fog/RetailFogPixel.hpp (the pixel's position).
+// pixel's position from the world's depth line for line as RetailFog.hlsl; its CPU twin is fog/RetailFogPixel.hpp (Evaluate,
+// Apply, the pixel's position).
 //
 // Compiled by DXC to SPIR-V (SM 6.6, Vulkan 1.3) by the extension's CMake into
 // <build>/Extensions/wxl-modern-adt/shaders/fog.spv: a file beside the DLL, never inside it.
@@ -18,7 +18,7 @@
 // target * T + colour * (1 - T), the programs' own lerp(colour, surface, T); the target's alpha kept.
 //
 // FogParams (336 bytes, 21 rows of 4 floats, sent by fog/RetailFog.cpp; RetailFog.hlsl's c0-c20 in the same order):
-//   rows 0-13   the fog record (RetailFogModel.hpp FogRecord), the light state's fog with the fog style applied
+//   rows 0-13   the fog record (RetailFogPixel.hpp FogRecord, as wxl.scene.fog publishes it), the light state's fog with the fog style applied
 //   row 14      zMin, 1 / (zMax - zMin), projA, projB: the world's projection (SceneApi.h's terms)
 //   row 15      xScale, yScale, 0, 0
 //   row 16      u0, v0, 1 / (u1 - u0), 1 / (v1 - v0): the world's viewport in the target (v down)

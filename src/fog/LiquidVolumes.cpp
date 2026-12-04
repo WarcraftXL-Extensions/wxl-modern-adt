@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The fog volumes of the liquids (see RetailFog.hpp for the moment and the order, RetailFogModel.hpp for their formulas): the
+// The fog volumes of the liquids (see RetailFog.hpp for the moment and the order, LiquidFogModel.hpp for their formulas): the
 // Direct3D 9 draws made of the chunks the client prepared, and the same volumes as sources of the native volumetric fog.
 
 #include "fog/FogShared.hpp"
@@ -7,6 +7,7 @@
 #include "bind/Liquids.hpp"
 #include "draw/ClientTexture.hpp"
 #include "fog/FogStyles.hpp"
+#include "fog/LiquidFogModel.hpp"
 #include "limits/LiquidInstances.hpp"
 #include "water/WaterModel.hpp"
 
@@ -212,7 +213,7 @@ namespace wxl_modern_adt::fog
         /// This frame's liquid fog volumes as sources of the native volumetric fog, in place of their Direct3D 9
         /// surfaces: each fog instance of the chunks the client prepared a rectangle of the liquid grid (CreateVertXY's
         /// corners) under its surface (its four corners' heights, the instance's highest without heights), its type's colour
-        /// and density times the distance factor (fog/RetailFogModel.hpp VolumeOf, DistanceFactor: the columns as the Direct3D
+        /// and density times the distance factor (fog/LiquidFogModel.hpp VolumeOf, DistanceFactor: the columns as the Direct3D
         /// 9 pass reads them); the flat ones of a type side by side at one height joined into one; nearest first. The noise's
         /// two layers are the nearest's type's (scales, angle, speeds as the Direct3D 9 pass). Returns the instances found.
         uint32_t NativeLiquids(const C3Vector& camera, const styles::Style& style, volumetric::Sources& out)

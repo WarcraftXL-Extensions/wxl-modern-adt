@@ -16,13 +16,6 @@ namespace wxl_modern_adt::fog::styles
         using json::Reader;
         using json::Value;
 
-        bool Black(const WXL_LightRgb& c) { return c.r <= 0.0f && c.g <= 0.0f && c.b <= 0.0f; }
-
-        WXL_LightRgb Toward(const WXL_LightRgb& c, const float (&to)[3], float share)
-        {
-            return {c.r + (to[0] - c.r) * share, c.g + (to[1] - c.g) * share, c.b + (to[2] - c.b) * share};
-        }
-
         float Lerp(float a, float b, float w) { return a + (b - a) * w; }
 
         /// Two colours with their shares blended so the result is the blend of what each does: x (1 - m) + c m is linear in
@@ -77,9 +70,7 @@ namespace wxl_modern_adt::fog::styles
             return true;
         }
 
-        constexpr const char* kStyleKeys[] = {"density",       "heightDensity",   "heightScaler",    "height",          "start",
-                                              "sunStrength",   "colour",          "colourMix",       "heightColour",    "heightColourMix",
-                                              "wallDensity",   "wallHeight",      "wallFadeHeight",  "wallHeightWave",  "wallNoise",
+        constexpr const char* kStyleKeys[] = {"wallDensity",   "wallHeight",      "wallFadeHeight",  "wallHeightWave",  "wallNoise",
                                               "wallNoiseScale","wallDetail",      "wallWind",        "wallLight",       "wallAnisotropy",
                                               "wallColour",    "wallColourMix",   "wallTopColour",   "wallTopColourMix","wallScatter",
                                               "vfogDensity",   "vfogNoise",       "vfogNoiseScale",  "vfogLight",       "vfogAnisotropy",
@@ -127,16 +118,7 @@ namespace wxl_modern_adt::fog::styles
             }
             Unknown(v, kStyleKeys, where, notes);
             // The ranges are chosen values (wide enough to try anything, narrow enough that nothing divides by 0 or overflows).
-            return ReadFloat(v, "density", 0.0f, 100.0f, s.density, error, where) &&
-                   ReadFloat(v, "heightDensity", 0.0f, 100.0f, s.heightDensity, error, where) &&
-                   ReadFloat(v, "heightScaler", 0.0f, 100.0f, s.heightScaler, error, where) &&
-                   ReadFloat(v, "height", -10000.0f, 10000.0f, s.height, error, where) &&
-                   ReadFloat(v, "start", -10000.0f, 10000.0f, s.start, error, where) &&
-                   ReadFloat(v, "sunStrength", 0.0f, 100.0f, s.sunStrength, error, where) && ReadColour(v, "colour", s.colour, error, where) &&
-                   ReadFloat(v, "colourMix", 0.0f, 1.0f, s.colourMix, error, where) &&
-                   ReadColour(v, "heightColour", s.heightColour, error, where) &&
-                   ReadFloat(v, "heightColourMix", 0.0f, 1.0f, s.heightColourMix, error, where) &&
-                   ReadFloat(v, "wallDensity", 0.0f, 20.0f, s.wallDensity, error, where) &&
+            return ReadFloat(v, "wallDensity", 0.0f, 20.0f, s.wallDensity, error, where) &&
                    ReadFloat(v, "wallHeight", 0.0f, 20.0f, s.wallHeight, error, where) &&
                    ReadFloat(v, "wallFadeHeight", 0.02f, 20.0f, s.wallFadeHeight, error, where) &&
                    ReadFloat(v, "wallHeightWave", 0.0f, 2.0f, s.wallHeightWave, error, where) &&
@@ -168,12 +150,6 @@ namespace wxl_modern_adt::fog::styles
         }
     }
 
-    bool Identity(const Style& s)
-    {
-        return s.density == 1.0f && s.heightDensity == 1.0f && s.heightScaler == 1.0f && s.height == 0.0f && s.start == 0.0f &&
-               s.sunStrength == 1.0f && s.colourMix == 0.0f && s.heightColourMix == 0.0f;
-    }
-
     Style Blend(const Style& a, const Style& b, float w)
     {
         w = std::clamp(w, 0.0f, 1.0f);
@@ -182,14 +158,6 @@ namespace wxl_modern_adt::fog::styles
         if (w >= 1.0f)
             return b;
         Style s;
-        s.density = Lerp(a.density, b.density, w);
-        s.heightDensity = Lerp(a.heightDensity, b.heightDensity, w);
-        s.heightScaler = Lerp(a.heightScaler, b.heightScaler, w);
-        s.height = Lerp(a.height, b.height, w);
-        s.start = Lerp(a.start, b.start, w);
-        s.sunStrength = Lerp(a.sunStrength, b.sunStrength, w);
-        BlendColour(a.colour, a.colourMix, b.colour, b.colourMix, w, s.colour, s.colourMix);
-        BlendColour(a.heightColour, a.heightColourMix, b.heightColour, b.heightColourMix, w, s.heightColour, s.heightColourMix);
         s.wallDensity = Lerp(a.wallDensity, b.wallDensity, w);
         s.wallHeight = Lerp(a.wallHeight, b.wallHeight, w);
         s.wallFadeHeight = Lerp(a.wallFadeHeight, b.wallFadeHeight, w);
@@ -213,40 +181,6 @@ namespace wxl_modern_adt::fog::styles
         s.liquidFogDensity = Lerp(a.liquidFogDensity, b.liquidFogDensity, w);
         s.liquidFogNoise = Lerp(a.liquidFogNoise, b.liquidFogNoise, w);
         return s;
-    }
-
-    void Apply(const Style& s, WXL_LightState& state)
-    {
-        if (Identity(s))
-            return;
-        state.fogDensity *= s.density;
-        state.fogHeightDensity *= s.heightDensity;
-        state.fogHeightScaler *= s.heightScaler;
-        state.fogHeight += s.height;
-        state.mainFogStartDist = std::max(0.0f, state.mainFogStartDist + s.start);
-        state.sunFogStrength *= s.sunStrength;
-        if (s.colourMix > 0.0f || s.heightColourMix > 0.0f) {
-            // The colours as RecordOf reads them (fog/RetailFogModel.cpp: a black EndFogColor is SkyFogColor, a black
-            // FogHeightColor SkyFogColor, a black EndFogHeightColor the height colour), then moved.
-            WXL_LightRgb sky = state.skyFog;
-            WXL_LightRgb end = Black(state.endFogColor) ? sky : state.endFogColor;
-            WXL_LightRgb height = Black(state.fogHeightColor) ? sky : state.fogHeightColor;
-            WXL_LightRgb endHeight = Black(state.endFogHeightColor) ? height : state.endFogHeightColor;
-            if (s.colourMix > 0.0f) {
-                sky = Toward(sky, s.colour, s.colourMix);
-                end = Toward(end, s.colour, s.colourMix);
-                height = Toward(height, s.colour, s.colourMix);
-                endHeight = Toward(endHeight, s.colour, s.colourMix);
-            }
-            if (s.heightColourMix > 0.0f) {
-                height = Toward(height, s.heightColour, s.heightColourMix);
-                endHeight = Toward(endHeight, s.heightColour, s.heightColourMix);
-            }
-            state.skyFog = sky;
-            state.endFogColor = end;
-            state.fogHeightColor = height;
-            state.endFogHeightColor = endHeight;
-        }
     }
 
     float PlaceWeight(const Rule& rule, float distance)

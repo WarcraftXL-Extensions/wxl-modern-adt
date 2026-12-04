@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The retail fog: the record a LightData row makes (fog/RetailFogModel) and its fog against numbers worked out by hand from
-// the disassembly (asm/pixel/liquidfog/000.asm, the height fog; 004.asm, the fog volumes), with map 2706's global set
-// (LightParams 6412, LightData at 00:00); a fog volume's surface laid as CChunkLiquid::CreateVertXY lays a liquid; the
-// native pass's parameter block.
+// The retail fog's drawing: the height fog a record makes (fog/RetailFogPixel.hpp, the twin of shaders/RetailFog.hlsli) against
+// numbers worked out by hand from the disassembly (asm/pixel/liquidfog/000.asm), with the records wxl.scene.fog publishes for
+// map 2706's global set (LightParams 6412) and map 2910's (LightParams 3944); the fog volumes' formulas (004.asm) and a fog
+// volume's surface laid as CChunkLiquid::CreateVertXY lays a liquid (fog/LiquidFogModel.hpp); the native pass's parameter
+// block. How a light state becomes a record, and where the fog is all but opaque, are the scene's (its tests).
 
 #include <windows.h>
 
 #include "Check.hpp"
-#include "fog/RetailFogModel.hpp"
+#include "FogRecords.hpp"
+#include "fog/LiquidFogModel.hpp"
 #include "fog/RetailFogPixel.hpp"
 
 #include <cmath>
@@ -20,70 +22,52 @@ namespace
 {
     using namespace test;
     using namespace wxl_modern_adt::fog;
+    using test::RecordOf;
 
     bool Near(float a, float b, float tolerance = 1.0e-5f) { return std::fabs(a - b) <= tolerance * std::fmax(1.0f, std::fabs(b)); }
 
-    WXL_LightRgb Rgb(uint32_t c) { return {((c >> 16) & 0xFF) / 255.0f, ((c >> 8) & 0xFF) / 255.0f, (c & 0xFF) / 255.0f}; }
-
-    /// LightData of LightParams 6412 (map 2706's global light) at Time 0, as lightdata.db2 12.1.7 holds it.
-    WXL_LightState Row6412()
+    void Rgb(float (&out)[3], uint32_t c)
     {
-        WXL_LightState s{};
-        s.valid = 1;
-        s.lightId = 13346;
-        s.paramsId = 6412;
-        s.fogEnd = 0.0f;
-        s.fogScaler = 0.0f;
-        s.fogDensity = 5.0f;
-        s.fogHeight = 0.0f;
-        s.fogHeightScaler = 0.0012f;
-        s.fogHeightDensity = 1.0f;
-        s.sunFogAngle = 1.0f;
-        s.sunFogStrength = 1.0f;
-        s.endFogColorDistance = 500.0f;
-        const float h[4] = {0.00125f, 0.61455f, 0.20615f, 0.18884f};
-        std::memcpy(s.fogHeightCoefficients, h, sizeof h);
-        s.skyFog = Rgb(0x183069);
-        s.endFogColor = Rgb(0x131D35);
-        s.fogHeightColor = Rgb(0x12192A);
-        s.endFogHeightColor = Rgb(0x0D3C79);
-        return s;
+        out[0] = ((c >> 16) & 0xFF) / 255.0f, out[1] = ((c >> 8) & 0xFF) / 255.0f, out[2] = (c & 0xFF) / 255.0f;
     }
 
-    FogScene Camera(float z)
+    /// The record wxl.scene.fog publishes for map 2706's global set (LightParams 6412, LightData at 00:00: FogDensity 5,
+    /// FogHeight 0, FogHeightScaler 0.0012, FogHeightDensity 1, EndFogColorDistance 500, its own height curve, no sun fog; the
+    /// densities at 0.001 a yard) from a camera `z` yards high.
+    Registers Set6412(float z)
     {
-        FogScene scene;
-        scene.cameraZ = z;
-        scene.farClip = 1000.0f;
-        return scene;
+        Registers r;
+        r.density = 5.0f * 0.001f;
+        r.heightDensity = 1.0f * 0.001f;
+        r.heightScaler = 0.0012f;
+        r.plane = z;
+        const float curve[4] = {0.18884f, 0.20615f, 0.61455f, 0.00125f};
+        std::memcpy(r.curve, curve, sizeof curve);
+        r.colourDistance = 500.0f;
+        Rgb(r.sky, 0x183069);
+        Rgb(r.farColour, 0x131D35);
+        Rgb(r.height, 0x12192A);
+        Rgb(r.farHeight, 0x0D3C79);
+        return r;
     }
 
-    void Record()
+    /// The record wxl.scene.fog publishes for map 2910's set (LightParams 3944 at 09:00: FogDensity 2, FogHeight 500,
+    /// FogHeightScaler 0.000625, FogHeightDensity 40, FogHeightCoefficients all 0 read as the line, EndFogColorDistance 1600,
+    /// black colours) from a camera `z` yards high.
+    Registers Set3944(float z)
     {
-        RecordNotes notes;
-        const FogRecord m = RecordOf(Row6412(), Camera(100.0f), &notes);
-        const auto& f = m.f;
-        Check(Near(f[0][2], 0.005f) && Near(f[4][0], 0.001f), "RecordOf: FogDensity 5 and FogHeightDensity 1 as 0.005 and 0.001 a yard");
-        Check(!notes.endGiven && f[0][1] >= kNoDistance, "RecordOf: FogEnd 0 gives no end ramp");
-        Check(Near(f[2][2], 1.0f) && Near(f[2][3], 100.0f) && Near(f[3][3], 0.0012f),
-              "RecordOf: the height plane at FogHeight 0 from a camera at 100 yards, scaled by FogHeightScaler");
-        Check(Near(f[9][0], 0.18884f) && Near(f[9][1], 0.20615f) && Near(f[9][2], 0.61455f) && Near(f[9][3], 0.00125f),
-              "RecordOf: FogHeightCoefficients with x^3 first");
-        Check(!notes.sunGiven && f[7][0] == 0.0f, "RecordOf: a black SunFogColor (and an angle of 1) is no sun fog");
-        Check(notes.endColourGiven && Near(f[6][3], 500.0f) && Near(f[12][2], 1.0f) && Near(f[12][3], 1.0f),
-              "RecordOf: EndFogColorDistance 500, the end fog off (f[12].z 1), weight 1");
-        Check(Near(f[3][0], 0x18 / 255.0f) && Near(f[4][1], 0x13 / 255.0f) && Near(f[6][2], 0x2A / 255.0f) && Near(f[13][2], 0x79 / 255.0f),
-              "RecordOf: SkyFog in f[3].xyz, EndFog in f[4].yzw, FogHeightColor in f[6].xyz, EndFogHeightColor in f[13].xyz");
-        WXL_LightState black = Row6412();
-        black.endFogColor = {};
-        black.fogHeightColor = {};
-        const FogRecord b = RecordOf(black, Camera(100.0f));
-        Check(Near(b.f[4][1], b.f[3][0]) && Near(b.f[6][0], b.f[3][0]), "RecordOf: a black EndFog or FogHeight colour takes SkyFog's");
+        Registers r;
+        r.density = 2.0f * 0.001f;
+        r.heightDensity = 40.0f * 0.001f;
+        r.heightScaler = 0.000625f;
+        r.plane = z - 500.0f;
+        r.colourDistance = 1600.0f;
+        return r;
     }
 
     void Height()
     {
-        const FogRecord m = RecordOf(Row6412(), Camera(100.0f));
+        const FogRecord m = RecordOf(Set6412(100.0f));
         const float origin[3] = {0, 0, 0};
         Check(Near(Evaluate(m, origin).t, 1.0f), "Evaluate: nothing between the camera and itself");
 
@@ -109,29 +93,22 @@ namespace
         Check(Near(l.colour[0], wantR, 1.0e-4f), "Evaluate: the colour runs from SkyFog to EndFog by (len / EndFogColorDistance)^3");
 
         // The end ramp (l.114, l.121-123): FogEnd 400, at 350 yards T at most sat((1 - 350 / 400) * 1.428571).
-        WXL_LightState ended = Row6412();
-        ended.fogEnd = 400.0f;
-        ended.fogDensity = 0.0f;
-        ended.fogHeightDensity = 0.0f;
-        const FogRecord e = RecordOf(ended, Camera(0.0f));
+        Registers ended = Set6412(0.0f);
+        ended.end = 400.0f;
+        ended.density = 0.0f;
+        ended.heightDensity = 0.0f;
+        const FogRecord e = RecordOf(ended);
         const float at350[3] = {350, 0, 0};
         Check(Near(Evaluate(e, at350).t, (1.0f - 350.0f / 400.0f) * 1.428571f, 1.0e-4f), "Evaluate: the end ramp, 0 at FogEnd from 0.3 FogEnd");
 
         // The sun fog (l.186-197): looking straight at the sun with SunFogAngle 0.5, sf = 1: the colour is SunFogColor.
-        WXL_LightState sunny = Row6412();
-        sunny.sunFogColor = {1.0f, 0.0f, 0.0f};
-        sunny.sunFogAngle = 0.5f;
-        FogScene scene = Camera(100.0f);
-        scene.sunDir[0] = 1.0f, scene.sunDir[1] = 0.0f, scene.sunDir[2] = 0.0f;
-        const FogSample sun = Evaluate(RecordOf(sunny, scene), level);
+        Registers sunny = Set6412(100.0f);
+        sunny.sunAngle = 0.5f;
+        sunny.sunColour[0] = 1.0f;
+        sunny.sunStrength = 1.0f;
+        sunny.sunDir[0] = 1.0f, sunny.sunDir[1] = 0.0f, sunny.sunDir[2] = 0.0f;
+        const FogSample sun = Evaluate(RecordOf(sunny), level);
         Check(Near(sun.colour[0], 1.0f, 1.0e-4f) && Near(sun.colour[1], 0.0f, 1.0e-4f), "Evaluate: toward the sun the fog takes SunFogColor");
-
-        // OpaqueDistance: at the plane's height ht is 0 and T = exp(-0.005 d): 5% left at ln(20) / 0.005 yards; a far clip
-        // nearer than that is the answer.
-        const FogRecord ground = RecordOf(Row6412(), Camera(0.0f));
-        Check(Near(OpaqueDistance(ground, 0.05f, 2000.0f), std::log(20.0f) / 0.005f, 1.0e-3f) &&
-                  OpaqueDistance(ground, 0.05f, 300.0f) == 300.0f,
-              "OpaqueDistance: where 5% is left along the ground, at most the far clip");
 
         float out[3];
         const float surface[3] = {1.0f, 1.0f, 1.0f};
@@ -168,73 +145,33 @@ namespace
         Check(BuildSurface(0, 0, 0, 0, 8, 8, nullptr, 0.0f, nullptr, v, 24) == 24, "BuildSurface: never past its room");
     }
 
-    /// LightData of LightParams 3944 (map 2910's Lights 15276 and 15277, Greywake) at Time 1080 (09:00), as lightdata.db2
-    /// 12.1.7 holds it: FogHeightCoefficients all 0.
-    WXL_LightState Row3944()
-    {
-        WXL_LightState s{};
-        s.valid = 1;
-        s.lightId = 15277;
-        s.paramsId = 3944;
-        s.fogDensity = 2.0f;
-        s.fogHeight = 500.0f;
-        s.fogHeightScaler = 0.000625f;
-        s.fogHeightDensity = 40.0f;
-        s.sunFogAngle = 0.74426f;
-        s.sunFogStrength = 1.0f;
-        s.endFogColorDistance = 1600.0f;
-        return s;
-    }
-
-    /// FogHeightCoefficients all 0: read as the line, the main density under FogHeight and the height density
-    /// over it; read literally (the scene's RetailFogLinearHeightCurve off), the height density at every height.
+    /// FogHeightCoefficients all 0 read as the line by the scene: the main density under FogHeight, the height density over it.
     void ZeroCurve()
     {
-        RecordNotes notes;
-        const FogRecord m = RecordOf(Row3944(), Camera(100.0f), &notes);
-        Check(notes.heightCurveLinear && m.f[9][0] == 0.0f && m.f[9][1] == 0.0f && m.f[9][2] == 1.0f && m.f[9][3] == 0.0f,
-              "RecordOf: four zeros read as the line, poly3(x) = x");
+        const FogRecord m = RecordOf(Set3944(100.0f));
         const float level[3] = {300, 0, 0};
         const FogSample s = Evaluate(m, level);
         Check(s.height == 0.0f && Near(s.t, std::exp(-300.0f * 0.002f), 1.0e-4f),
               "Evaluate: 400 yards under FogHeight, ht 0 and T = exp(-d FogDensity)");
         // 800 yards over the plane: x = 1 - sat(800 * 0.000625) = 0.5, ht = 1 - 0.5.
-        const FogRecord high = RecordOf(Row3944(), Camera(1300.0f));
+        const FogRecord high = RecordOf(Set3944(1300.0f));
         Check(Near(Evaluate(high, level).height, 0.5f, 1.0e-4f), "Evaluate: 800 yards over FogHeight, ht 0.5 by the line");
-        Check(OpaqueDistance(m, 0.05f, 1000.0f) == 1000.0f, "OpaqueDistance: under FogHeight, 5% left past ln(20) / 0.002 yards");
-
-        FogScene literal = Camera(100.0f);
-        literal.linearHeightCurve = false;
-        RecordNotes literalNotes;
-        const FogRecord l = RecordOf(Row3944(), literal, &literalNotes);
-        Check(!literalNotes.heightCurveLinear && Evaluate(l, level).height == 1.0f, "RecordOf: off, the four zeros as they are, ht 1");
-        Check(Near(OpaqueDistance(l, 0.05f, 1000.0f), std::log(20.0f) / 0.04f, 1.0e-3f),
-              "OpaqueDistance: off, 5% left at 75 yards (the height density 0.04 a yard everywhere)");
-
-        RecordNotes curveNotes;
-        RecordOf(Row6412(), Camera(100.0f), &curveNotes);
-        Check(!curveNotes.heightCurveLinear, "RecordOf: a row's own curve kept");
     }
 
-    /// The view's end ramp (ours, f[7].yz): nothing before its start, opaque from its end, half way between at its middle;
-    /// the opaque distance it gives is under its end.
+    /// The view's end ramp (ours, f[7].yz): nothing before its start, opaque from its end, half way between at its middle.
     void View()
     {
-        WXL_LightState none{};
-        none.valid = 1;
-        FogScene scene;
-        scene.viewStart = 700.0f, scene.viewEnd = 1000.0f;
-        scene.viewColour[0] = 0.2f, scene.viewColour[1] = 0.4f, scene.viewColour[2] = 0.8f;
-        const FogRecord r = RecordOf(none, scene);
+        Registers view;
+        view.viewStart = 700.0f, view.viewEnd = 1000.0f;
+        view.viewColour[0] = 0.2f, view.viewColour[1] = 0.4f, view.viewColour[2] = 0.8f;
+        const FogRecord r = RecordOf(view);
         const float before[3] = {500.0f, 0.0f, 0.0f}, middle[3] = {0.0f, 850.0f, 0.0f}, end[3] = {0.0f, 0.0f, 1000.0f};
         Check(std::fabs(Evaluate(r, before).t - 1.0f) < 1.0e-5f && std::fabs(Evaluate(r, middle).t - 0.5f) < 1.0e-4f && Evaluate(r, end).t == 0.0f,
               "ViewRamp: 1 before 700 yards, 0.5 at 850, 0 at 1000");
         const FogSample at = Evaluate(r, end);
         Check(std::fabs(at.colour[0] - 0.2f) < 1.0e-5f && std::fabs(at.colour[2] - 0.8f) < 1.0e-5f,
               "ViewRamp: opaque, the view's own colour");
-        const float opaque = OpaqueDistance(r, 0.05f, 1277.0f);
-        Check(opaque > 950.0f && opaque < 1000.0f, "ViewRamp: the opaque distance under the view's end");
-        const FogRecord off = RecordOf(none, FogScene{});
+        const FogRecord off = ClearRecord();
         Check(off.f[7][2] == 0.0f && Evaluate(off, end).t == 1.0f, "ViewRamp: none without a view end");
     }
 
@@ -242,10 +179,10 @@ namespace
     /// view's end ramp, the sky covered and uncovered.
     void ParamsLayout()
     {
-        FogScene scene = Camera(100.0f);
-        scene.viewStart = 300.0f, scene.viewEnd = 600.0f;
-        scene.viewColour[0] = 0.5f, scene.viewColour[1] = 0.6f, scene.viewColour[2] = 0.9f;
-        const FogRecord rec = RecordOf(Row6412(), scene);
+        Registers registers = Set6412(100.0f);
+        registers.viewStart = 300.0f, registers.viewEnd = 600.0f;
+        registers.viewColour[0] = 0.5f, registers.viewColour[1] = 0.6f, registers.viewColour[2] = 0.9f;
+        const FogRecord rec = RecordOf(registers);
         PixelFrame p;
         const float a = -2.0f, b = 1.002f;
         p.depthRange[0] = 0.0f, p.depthRange[1] = 1.0f, p.depthRange[2] = a, p.depthRange[3] = b;
@@ -267,7 +204,6 @@ namespace
 int main()
 {
     View();
-    Record();
     Height();
     ZeroCurve();
     Volumes();

@@ -9,9 +9,8 @@
 
 #include <string>
 
-#include "wxl/abi/Light.h"
 #include "fog/FogStyles.hpp"
-#include "fog/RetailFogModel.hpp"
+#include "fog/RetailFogPixel.hpp"
 #include "fog/VolumetricFog.hpp"
 
 #include <d3d9.h>
@@ -36,7 +35,8 @@ namespace wxl_modern_adt::fog::volume
         float window[4] = {};
         float toWorld[3][4] = {};
         const FogRecord* record = nullptr;
-        const WXL_LightState* light = nullptr;
+        float ambient[3] = {};   ///< the light state's ambient colour (wxl.scene.fog ambient)
+        float direct[3] = {};    ///< its direct colour (wxl.scene.fog direct)
         float camera[3] = {};
         float sunDir[3] = {};
         float farClip = 1000.0f;

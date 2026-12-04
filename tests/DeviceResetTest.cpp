@@ -7,8 +7,8 @@
 // default CGxTex then) never bound.
 
 #include "Check.hpp"
+#include "FogRecords.hpp"
 #include "draw/ClientTexture.hpp"
-#include "fog/RetailFogModel.hpp"
 #include "fog/VolumeFogData.hpp"
 #include "fog/VolumeFogDevice.hpp"
 #include "water/WaterDevice.hpp"
@@ -39,9 +39,7 @@ namespace
     fog::device::VolumeFogFrame Frame()
     {
         fog::device::VolumeFogFrame f{};
-        WXL_LightState none{};
-        none.valid = 1;
-        const fog::FogRecord record = fog::RecordOf(none, fog::FogScene{});
+        const fog::FogRecord record = test::ClearRecord();
         std::memcpy(f.march[0], record.f, sizeof record.f);
         f.march[20][0] = 4.0f, f.march[20][1] = 0.25f, f.march[20][2] = 100.0f;
         f.fullWidth = kW, f.fullHeight = kH;
