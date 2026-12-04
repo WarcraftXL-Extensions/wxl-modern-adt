@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The fog wall at the frontier of a map's playable area (RetailFogWall): a dense fog that rises as the camera nears the
 // frontier and hides what lies past it, drawn over the whole world at its end (after the water and the transparent things,
-// before the colour grading). The frontier is a shape (circles, polygons: fog/FogWallShape.hpp) given per map; the server
+// before the scene's colour grading). The frontier is a shape (circles, polygons: fog/FogWallShape.hpp) given per map; the server
 // sends the player back when he crosses it. Ours, not retail's: every number is a chosen value (not taken from the client's data).
 //
 // The frontier's source: the server's boundary file (map_boundary.json, fog/FogWallFrontier.hpp), copied beside this DLL as

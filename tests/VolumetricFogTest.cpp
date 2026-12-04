@@ -5,7 +5,6 @@
 
 #include "Check.hpp"
 #include "fog/FogWallShape.hpp"
-#include "fog/SunShafts.hpp"
 #include "fog/VolumeFogData.hpp"
 #include "fog/VolumetricFog.hpp"
 #include "fog/WorldDepth.hpp"
@@ -345,20 +344,6 @@ int main()
                   "a world's viewport inside the target: u from x, v from 1 - y");
             const float bad[6] = {0.0f, 1.0f, 0.0f, 1.0f, 0.5f, 0.5f};
             Check(!world_depth::RangeOfBlock(bad, zMin, zMax, uv), "an empty depth range: none");
-        }
-        // wxl.gxnative v4: sun shafts parameter block and v4 stencil/depth/scene flag gating.
-        {
-            namespace sun = wxl_modern_adt::fog::sun;
-            const sun::Params sp = sun::BuildParams(0.55f);
-            Check(sp.Bytes() == 16u && std::fabs(sp.rows[0][0] - 0.55f) < 1e-6f && sp.rows[0][1] > 0.5f &&
-                      sp.rows[0][2] > 0.8f && sp.rows[0][2] < 1.0f && sp.rows[0][3] > 0.1f,
-                  "sun shafts v4: 16-byte params pack strength, density, decay, exposure");
-            const sun::Params clamped = sun::BuildParams(5.0f);
-            Check(clamped.rows[0][0] == 2.0f && sun::BuildParams(-1.0f).rows[0][0] == 0.0f,
-                  "sun shafts v4: strength clamped to [0.0, 2.0]");
-            Check(sun::PassFlags(3u) == 0u &&
-                      sun::PassFlags(4u) == (WXL_GX_NATIVE_READS_SCENE | WXL_GX_NATIVE_READS_LINEAR_DEPTH | WXL_GX_NATIVE_READS_STENCIL),
-                  "sun shafts v4: gated to apiVersion >= 4 with SCENE | LINEAR_DEPTH | STENCIL");
         }
     }
     return Result();

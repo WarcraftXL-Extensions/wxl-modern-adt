@@ -9,10 +9,8 @@
 #include "fog/FogSettings.settings.hpp"
 #include "fog/SharedLights.hpp"
 #include "format/Tables.hpp"
-#include "grade/GradePass.hpp"
 #include "native/Install.hpp"
 #include "native/NativeSettings.settings.hpp"
-#include "post/PostSettings.settings.hpp"
 #include "sound/SoundSettings.settings.hpp"
 #include "water/WaterSettings.settings.hpp"
 #include "native/SplitReads.hpp"
@@ -20,7 +18,6 @@
 #include "bind/Liquids.hpp"
 #include "water/RetailWater.hpp"
 #include "fog/RetailFog.hpp"
-#include "fog/SunShafts.hpp"
 #include "sound/play/SoundEmitters.hpp"
 #include "effects/WaterEffects.hpp"
 #include "wxl/offsets/Liquid.hpp"
@@ -34,10 +31,8 @@ class ModernAdt : public Extension
     Settings<ModernAdtFogSettings> m_fog;
     Settings<ModernAdtWaterSettings> m_water;
     Settings<ModernAdtSoundSettings> m_sound;
-    Settings<ModernAdtPostSettings> m_post;
     Settings<ModernAdtDiagnosticsSettings> m_diagnostics;
     Listener m_follow;
-    Listener m_gradeFollow;
 
     void OnStart() override
     {
@@ -46,7 +41,6 @@ class ModernAdt : public Extension
         m_fog.Start();
         m_water.Start();
         m_sound.Start();
-        m_post.Start();
         m_diagnostics.Start();
         size_t handlers = 0;
         wxl_modern_adt::format::EachHandler([&](const wxl_modern_adt::format::Handler&) { ++handlers; });
@@ -56,12 +50,10 @@ class ModernAdt : public Extension
                 reinterpret_cast<wxl::offsets::Liquid::CSettingsBank::GetSettingsFn>(wxl::offsets::Liquid::CSettingsBank::GetSettings)(type));
         });
         wxl_modern_adt::InstallNative(m_native.Values(), m_far.Values(), m_fog.Values(), m_water.Values(), m_sound.Values(),
-                                      m_post.Values(), m_diagnostics.Values());
+                                      m_diagnostics.Values());
         // Changed() is raised for each setting of the extension, whichever group holds it, once every group has taken the
         // new value: one listener per user of the settings follows them all.
         m_follow = On(m_native.Changed(), [this](const auto&) { Follow(); });
-        Grade();
-        m_gradeFollow = On(m_native.Changed(), [this](const auto&) { Grade(); });
         // The terrain's vertex program with the scene's map lights (wxl.maplight).
         if (m_native.Values().Enabled)
             wxl_modern_adt::draw::terrainlights::Install();
@@ -70,17 +62,9 @@ class ModernAdt : public Extension
     /// The replaced functions' and the passes' settings, followed live.
     void Follow()
     {
-        wxl_modern_adt::FollowSettings(m_native.Values(), m_fog.Values(), m_water.Values(), m_post.Values(), m_diagnostics.Values());
+        wxl_modern_adt::FollowSettings(m_native.Values(), m_fog.Values(), m_water.Values(), m_diagnostics.Values());
     }
 
-    /// The colour grading pass follows its settings live.
-    void Grade()
-    {
-        wxl_modern_adt::grade::Configure(m_native.Values().Enabled, static_cast<uint32_t>(m_post.Values().ColorGradingForce));
-    }
-
-    // The world is drawn, the interface is not: the pass reads the image back and grades it (under a renderer of the GX stream,
-    // wxl.gxnative, the renderer runs it as the native pass wxl-modern-adt/grade).
     // The retail water: the device of the world pass, and the scene's colour copied before each liquid pass.
     // The retail fog: the opaque world drawn without the client's fog, then the height fog and the fog volumes at the second
     // liquid pass, before the water copies the scene (so the water refracts them).
@@ -105,11 +89,8 @@ class ModernAdt : public Extension
     void OnWorldRenderEnd(void* device) override
     {
         wxl_modern_adt::fog::WorldRenderEnd(device);
-        wxl_modern_adt::fog::sun::Render();
-        wxl_modern_adt::grade::Render(device);
     }
     void OnDeviceLost(void*, void*) override { wxl_modern_adt::ReleaseDefault("OnDeviceLost"); }
-    void OnDeviceReset(void*, void*) override { wxl_modern_adt::grade::DeviceReset(); }
 
     // The retail sound emitters: their lines follow the listener, their tiles told; the map's tally on leaving it.
     void OnUpdate(float, uint32_t) override { wxl_modern_adt::sound::Update(); }

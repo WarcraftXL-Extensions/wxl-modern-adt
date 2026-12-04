@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The extension's own Direct3D 9 programs: the terrain's families, the retail water and surface liquids, the fog passes and
-// the colour grading.
+// The extension's own Direct3D 9 programs: the terrain's families, the retail water and surface liquids and the fog passes.
 
 #pragma once
 

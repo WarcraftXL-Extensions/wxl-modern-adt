@@ -5,7 +5,6 @@
 
 #include "fog/FogShared.hpp"
 
-#include "ao/NativeAo.hpp"
 #include "draw/Gx.hpp"
 #include "draw/OwnPrograms.hpp"
 #include "fog/FogWall.hpp"
@@ -411,16 +410,8 @@ namespace wxl_modern_adt::fog
                 g_worldProjectionFrame = g_frames;
             }
         }
-        if (pass == 1) {
-            if (g_inWorld && !UnderwaterLiquid()) {
-                if (const wxl::GxNative* gx = NativeNow(); gx && gx->ApiVersion() >= 3) {
-                    const WXL_GxNativeFrame nf = gx->Frame();
-                    const float shadowOp = g_frameStateFrame != ~0u ? g_frameState.shadowOpacity : 0.5f;
-                    ao::Draw(*gx, nf.width, nf.height, shadowOp);
-                }
-            }
+        if (pass == 1)
             Passes(true);
-        }
     }
 
     void WorldRenderEnd(void*)

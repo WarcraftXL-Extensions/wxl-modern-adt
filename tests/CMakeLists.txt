@@ -196,13 +196,6 @@ wxl_add_unit_test(wxl-modern-adt-texture-blob SOURCES TextureBlobTest.cpp ${PROJ
                   INCLUDE ${PROJECT_SOURCE_DIR}/src ARGS "${WXL_TEXTURE_BLOB}")
 wxl_add_stock_test(wxl-modern-adt-blob-stock SOURCES BlobStockTest.cpp LINK WarcraftXL::sdk)
 
-# The colour grading pass's arithmetic (strip sampling, weights, table selection, fading, BLP header); WXL_GRADE_BLP names a
-# retail lookup file to read as well.
-wxl_add_unit_test(wxl-modern-adt-color-grade SOURCES ColorGradeTest.cpp ${PROJECT_SOURCE_DIR}/src/grade/ColorGrade.cpp
-                  INCLUDE ${PROJECT_SOURCE_DIR}/src)
-set(WXL_GRADE_BLP "$ENV{WXL_GRADE_BLP}" CACHE FILEPATH "A retail colour grading lookup BLP for the colour grading test (optional)")
-set_tests_properties(wxl-modern-adt-color-grade PROPERTIES ENVIRONMENT "WXL_GRADE_BLP=${WXL_GRADE_BLP}")
-
 # The native programs the build wrote (shaders/native -> Extensions/wxl-modern-adt/shaders/*.spv), checked by spirv-val
 # for Vulkan 1.3 (it prints nothing for a sound module).
 if(WXL_MODERN_ADT_NATIVE_PROGRAMS AND WXL_SPIRV_VAL)

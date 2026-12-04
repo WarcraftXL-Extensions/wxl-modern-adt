@@ -17,13 +17,11 @@
 #include "native/MapObjDefs.hpp"
 #include "native/Natives.hpp"
 #include "native/SplitReads.hpp"
-#include "ao/NativeAo.hpp"
 #include "water/RetailWater.hpp"
 #include "fog/RetailFog.hpp"
 #include "fog/ViewDistance.hpp"
 #include "fog/VolumeFog.hpp"
 #include "fog/FogWall.hpp"
-#include "fog/SunShafts.hpp"
 #include "sound/play/SoundEmitters.hpp"
 #include "effects/WaterEffects.hpp"
 
@@ -218,15 +216,12 @@ namespace wxl_modern_adt
     }
 
     void FollowSettings(const ModernAdtNativeSettings& nativeSettings, const ModernAdtFogSettings& fogSettings,
-                        const ModernAdtWaterSettings& waterSettings, const ModernAdtPostSettings& postSettings,
-                        const ModernAdtDiagnosticsSettings& diagnosticsSettings)
+                        const ModernAdtWaterSettings& waterSettings, const ModernAdtDiagnosticsSettings& diagnosticsSettings)
     {
         const bool enabled = nativeSettings.Enabled;
         draw::g_blend = {nativeSettings.BlendMeshes, true};
         water::Configure(enabled);
         water::ConfigureNative(enabled && waterSettings.RetailWaterNative);
-        ao::Configure(enabled && postSettings.RetailAmbientOcclusion, postSettings.RetailAoStrength, postSettings.RetailAoRadius);
-        fog::sun::Configure(enabled && postSettings.RetailSunShafts, postSettings.RetailSunShaftsStrength);
         fog::Configure(enabled, fogSettings.RetailFogLateDraws, fogSettings.RetailFogLateDrawsMask);
         fog::view::Configure(enabled);
         fog::volume::Configure(enabled, fogSettings.RetailVolumeFogDebug, fogSettings.RetailVolumeFogGridShift);
@@ -240,8 +235,7 @@ namespace wxl_modern_adt
 
     void InstallNative(const ModernAdtNativeSettings& nativeSettings, const ModernAdtFarSettings& farSettings,
                        const ModernAdtFogSettings& fogSettings, const ModernAdtWaterSettings& waterSettings,
-                       const ModernAdtSoundSettings& soundSettings, const ModernAdtPostSettings& postSettings,
-                       const ModernAdtDiagnosticsSettings& diagnosticsSettings)
+                       const ModernAdtSoundSettings& soundSettings, const ModernAdtDiagnosticsSettings& diagnosticsSettings)
     {
         namespace off = wxl::offsets;
         if (!nativeSettings.Enabled)
@@ -376,14 +370,14 @@ namespace wxl_modern_adt
         draw::g_height = {freeArea};
         if (!draw::programs::kBuilt)
             wxl::Log::Info("own Direct3D 9 programs: not built in this version: the terrain draws the client's families, and the retail "
-                           "water, the fog passes and the colour grading stay off");
+                           "water and the fog passes stay off");
         // Blend meshes live in a split tile's root: the layer draws carry them, the setting followed live.
         const bool blendMeshes = freeArea;
         // Terrain chunks drawn through the stream buffers, their vertices made in ordinary memory (draw/StreamScratch.hpp): hooked
         // only when TerrainStreamScratch is on at start, before the settings are first followed.
         if (!draw::streamscratch::Install(diagnosticsSettings.TerrainStreamScratch))
             wxl::Log::Warn("terrain buffers: the stream buffers' locks not followed: chunks without buffers made in them, as the client does");
-        FollowSettings(nativeSettings, fogSettings, waterSettings, postSettings, diagnosticsSettings);
+        FollowSettings(nativeSettings, fogSettings, waterSettings, diagnosticsSettings);
         draw::terrainstats::Install(diagnosticsSettings.TerrainStats);
         if (draw::g_draw.layerPass || draw::g_draw.textureScale || draw::g_height.on || blendMeshes)
         {

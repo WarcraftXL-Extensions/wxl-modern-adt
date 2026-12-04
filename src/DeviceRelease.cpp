@@ -4,7 +4,6 @@
 #include "DeviceRelease.hpp"
 
 #include "fog/RetailFog.hpp"
-#include "grade/GradePass.hpp"
 #include "water/RetailWater.hpp"
 
 #include "wxl/Log.hpp"
@@ -21,7 +20,6 @@ namespace wxl_modern_adt
             std::string out;
             fog::AliveDefault(out);
             water::AliveDefault(out);
-            grade::AliveDefault(out);
             return out.empty() ? "nothing" : out;
         }
     }
@@ -31,7 +29,6 @@ namespace wxl_modern_adt
         static uint32_t s_calls = 0;
         ++s_calls;
         const std::string before = Alive();
-        grade::DeviceLost();
         water::DeviceLost();
         fog::DeviceLost();
         const std::string after = Alive();

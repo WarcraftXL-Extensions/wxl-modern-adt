@@ -50,13 +50,12 @@ wxl_add_extension(wxl-modern-adt
              src/fog/FogSettings.hpp
              src/water/WaterSettings.hpp
              src/sound/SoundSettings.hpp
-             src/post/PostSettings.hpp
              src/draw/DiagnosticsSettings.hpp
     LINK WarcraftXL::offsets wxl-modern-adt-format wxl-modern-adt-far wxl-modern-adt-sound)
 target_include_directories(wxl-modern-adt PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 
 # The extension's own Direct3D 9 programs (programs/*.hlsl and shaders/*.hlsl: the terrain families, the retail water and
-# surface liquids, the fog passes, the colour grading) are not built in this version: no bytecode is produced, nothing is
+# surface liquids, the fog passes) are not built in this version: no bytecode is produced, nothing is
 # embedded, and every feature that draws with one is off (src/draw/OwnPrograms.hpp). The sources stay for the change that
 # compiles them when the game runs.
 set(WXL_MODERN_ADT_OUTPUT_DIR "${CMAKE_BINARY_DIR}/Extensions/wxl-modern-adt")
