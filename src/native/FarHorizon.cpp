@@ -3,7 +3,6 @@
 
 #include "native/FarHorizon.hpp"
 
-#include "api/WmoHorizon.hpp"
 #include "bind/FileCheck.hpp"
 #include "bind/FileNames.hpp"
 #include "bind/LowDetail.hpp"
@@ -12,6 +11,7 @@
 #include "native/Natives.hpp"
 
 #include "wxl/Log.hpp"
+#include "wxl/Scene.hpp"
 #include "wxl/offsets/CMap.hpp"
 #include "wxl/offsets/CWorldOcclusion.hpp"
 #include "wxl/offsets/CWorldScene.hpp"
@@ -52,7 +52,6 @@ namespace wxl_modern_adt::native
 
         constexpr size_t kHorizonListOffset = 0x2080;   ///< CSortTable::m_horizonMapObjList
         static_assert(offsetof(CSortTable, m_horizonMapObjList) == kHorizonListOffset);
-        constexpr uint32_t kDefaultGroups = 256;   ///< the client's RenderHorizon: two arrays of 256 groups on its stack
         constexpr float kReleaseAfter = 10.0f;     ///< seconds off the horizon before a def goes
         constexpr uint32_t kHiddenByBuffer = 2;    ///< QueryBuffer: behind the occlusion line
         constexpr uint32_t kAreaQuery = 0x28;      ///< QueryBuffer's flags for horizon areas (no near-plane rejection)
@@ -76,7 +75,7 @@ namespace wxl_modern_adt::native
             HorizonTally tally;
         };
         State g_state;
-        const wxl::Service<WmoHorizon> g_service;
+        const wxl::Service<wxl::Scene> g_scene;
 
         bool ReadWhole(const char* name, std::vector<uint8_t>& out)
         {
@@ -249,7 +248,9 @@ namespace wxl_modern_adt::native
                 }
         std::sort(tiles.begin(), tiles.end(), [](const TileAt& a, const TileAt& b) { return a.farthest < b.farthest; });
         size_t raised = 0;
-        const uint32_t bound = g_service ? g_service->MaxGroups() : kDefaultGroups;
+        // The groups the horizon draw holds in a frame, as the scene has it: the client's own until the extension that draws
+        // the list says otherwise (0: no bound).
+        const uint32_t bound = g_scene ? g_scene->HorizonBudget() : WXL_SCENE_HORIZON_CLIENT_GROUPS;
         uint32_t groups = ListedGroups(), listed = 0, hidden = 0, overBound = 0;
         for (const distance::Candidate& c : chosen)
         {
@@ -294,7 +295,7 @@ namespace wxl_modern_adt::native
         if (overBound && !s.boundTold)
         {
             wxl::Log::Warn("distance detail: the horizon holds at most {} map object groups{}: far map objects past it left out", bound,
-                           g_service ? "" : " (no map object extension draws it)");
+                           bound == WXL_SCENE_HORIZON_CLIENT_GROUPS ? " (the client's own draw: no map object extension says otherwise)" : "");
             s.boundTold = true;
         }
         HorizonTally& t = s.tally;
