@@ -30,8 +30,8 @@ namespace wxl_modern_adt::native
             inline const auto OpenFile = reinterpret_cast<void*(__cdecl*)(const char*, int32_t)>(off::TextureCreateOpenFile);
             // TextureBlob::Alloc (0x004BFFC0): thiscall on the blob list (0x00AC3754), (link mode, extra bytes, flags), callee cleans.
             inline const auto Alloc = reinterpret_cast<void*(__fastcall*)(void*, void*, uint32_t, uint32_t, uint32_t)>(off::TSList_T_TGetLink::NewNode_4BFFC0);
-            // TextureBlob_LoadAllEntries (0x004C0F20): the blob in ecx.
-            inline const auto LoadAllEntries = reinterpret_cast<void(__fastcall*)(void*)>(0x004C0F20);
+            // CTextureBlob::HashTextures (0x004C0F20): every entry of the blob read into its hash, the blob in ecx.
+            inline const auto HashTextures = reinterpret_cast<void(__fastcall*)(void*)>(off::CTextureBlob::HashTextures);
             inline const auto SFileGetFileSize = reinterpret_cast<off::SFileGetFileSizeFn>(off::SFileGetFileSize);
             inline const auto SFileReadFile = reinterpret_cast<off::SFileReadFileFn>(off::SFileReadFile);
             inline const auto SFileCloseFile = reinterpret_cast<off::SFileCloseFileFn>(off::SFileCloseFile);
@@ -40,7 +40,9 @@ namespace wxl_modern_adt::native
         }
 
         // CTextureBlob fields: the name (0x100 bytes), the file's block, the table, its count, the names, the data.
-        constexpr size_t kBlock = 0x104, kEntries = 0x108, kCount = 0x10C, kNames = 0x110, kData = 0x114;
+        namespace field = off::CTextureBlob::fields;
+        constexpr size_t kBlock = field::m_fileData, kEntries = field::m_textures, kCount = field::m_textureCount,
+                         kNames = field::m_names, kData = field::m_levelData;
         constexpr size_t kNameBytes = 0x100;
 
         void Set(void* blob, size_t at, uint32_t value) { std::memcpy(static_cast<uint8_t*>(blob) + at, &value, 4); }
@@ -98,7 +100,7 @@ namespace wxl_modern_adt::native
         Set(blob, kCount, laid.count);
         Set(blob, kNames, base + laid.names);
         Set(blob, kData, base + laid.data);
-        stock::LoadAllEntries(blob);
+        stock::HashTextures(blob);
         if (!own)
             wxl::Log::Info("texture blob {}: {} textures named by FileDataID ({} found in the FileDataID tables)", name, laid.count, named);
         return 1;

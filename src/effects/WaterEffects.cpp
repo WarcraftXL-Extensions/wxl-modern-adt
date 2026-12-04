@@ -67,7 +67,7 @@ namespace wxl_modern_adt::effects
             constexpr uintptr_t kCreateModelFromEffect = ::wxl::offsets::CEffect::CreateModelFromEffect;
             constexpr uintptr_t kEffectEvent = ::wxl::offsets::CEffect::EffectEvent;
             // ".\\Effect_C.cpp" (0x00A32B38) and the line the client passes (0x1A0).
-            inline const char* const kEffectFile = reinterpret_cast<const char*>(0x00A32B38);
+            inline const char* const kEffectFile = reinterpret_cast<const char*>(::wxl::offsets::str_Effect_CCpp);
             constexpr int32_t kEffectLine = 0x1A0;
             // World::s_m2Scene.
             inline void* M2Scene() { return *reinterpret_cast<void**>(::wxl::offsets::World::s_m2Scene); }
@@ -297,8 +297,8 @@ namespace wxl_modern_adt::effects
             if (model)
             {
                 uint32_t refs;
-                std::memcpy(&refs, static_cast<uint8_t*>(effect) + 0xF4, sizeof refs);
-                Put(effect, 0xF4, refs + 1);
+                std::memcpy(&refs, static_cast<uint8_t*>(effect) + ::wxl::offsets::CEffect::fields::m_refCount, sizeof refs);
+                Put(effect, ::wxl::offsets::CEffect::fields::m_refCount, refs + 1);
                 stock::SetLoadedCallback(model, nullptr, stock::kCreateModelFromEffect, effect);
                 stock::SetSequenceCallback(model, nullptr, callback, effect, 0);
                 stock::SetEventCallback(model, nullptr, stock::kEffectEvent, effect, 0);

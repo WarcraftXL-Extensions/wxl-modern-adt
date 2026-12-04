@@ -24,7 +24,7 @@ namespace wxl_modern_adt::draw::terrainstats
         namespace off = ::wxl::offsets;
         constexpr uintptr_t kSinglePass = off::CWorldScene::RenderChunksSinglePass, kRenderSetup = off::CMapRenderChunk::RenderSetup,
                             kAllocLayerTextures = off::CMapRenderChunk::AllocLayerTextures,
-                            kBuildLighting = 0x00790440,   // CM2Lighting::ctor in the SDK's names; the use here is not confirmed
+                            kBuildLighting = off::CM2Lighting::ctor,
                             kChunkSelectLights = off::CMapRenderChunk::SelectLights,
                             kSetupGxLights = off::CM2Lighting::SetupGxLights, kSetupGxFog = off::CM2Lighting::SetupGxFog,
                             kVertexPixel = off::CMapRenderChunk::RenderSinglePassVertexPixelShader,

@@ -17,6 +17,7 @@
 #include "wxl/offsets/SE2SoundKitObject.hpp"
 #include "wxl/offsets/SE2SoundKitProperties.hpp"
 #include "wxl/offsets/SI2.hpp"
+#include "wxl/offsets/TSList.hpp"
 #include "wxl/offsets/free/S.hpp"
 
 #include <algorithm>
@@ -58,8 +59,10 @@ namespace wxl_modern_adt::sound
             inline const auto ObjectCtor =
                 reinterpret_cast<SE2SoundKitObject*(__fastcall*)(SE2SoundKitObject*, void*)>(::wxl::offsets::SE2SoundKitObject::ctor);
             // TSList::LinkToTail for lists whose link starts the node (0x0086E200), as CreateSoundEmitters calls it at
-            // 0x007C60E4 on &chunk->m_soundHandleList: thiscall (list; node), ret 4.
-            inline const auto LinkToTail = reinterpret_cast<void(__fastcall*)(void* list, void*, SE2SoundKitObject*)>(0x0086E200);
+            // 0x007C60E4 on &chunk->m_soundHandleList: thiscall (list; node), ret 4. One body serves every such list; the
+            // SDK names it after the first list it found it on.
+            inline const auto LinkToTail = reinterpret_cast<void(__fastcall*)(void* list, void*, SE2SoundKitObject*)>(
+                ::wxl::offsets::TSList_WowConnection_SENDNODE_TSGetLink_WowConnection_SENDNODE::LinkToTail);
             inline const auto ResetToDefaults =
                 reinterpret_cast<void(__fastcall*)(KitProperties*, void*)>(::wxl::offsets::SE2SoundKitProperties::ResetToDefaults);
             inline const auto PlaySoundKit = reinterpret_cast<PlayKitFn>(::wxl::offsets::SI2::PlaySoundKit);
@@ -69,7 +72,7 @@ namespace wxl_modern_adt::sound
             // SI2::GetListenerPosition (0x004C5B40, cdecl): 0 and the listener's position.
             inline const auto GetListenerPosition = reinterpret_cast<int32_t(__cdecl*)(Point*)>(::wxl::offsets::SI2::GetListenerPosition);
             // The client's own allocation tag for a chunk's sound object: ".\\MapChunk.cpp" (0x00A40378), line 0x241.
-            inline const char* const kMapChunkFile = reinterpret_cast<const char*>(0x00A40378);
+            inline const char* const kMapChunkFile = reinterpret_cast<const char*>(::wxl::offsets::str_MapChunkCpp);
             constexpr int32_t kMapChunkLine = 0x241;
             inline auto& s_mapId = *reinterpret_cast<int32_t*>(::wxl::offsets::s_mapId);
         }
