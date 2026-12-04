@@ -5,13 +5,13 @@
 
 #pragma once
 
-#include "api/GxNativeApi.h"
+#include "wxl/abi/GxNative.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
 
-class GxNative;
+namespace wxl { class GxNative; }
 
 namespace wxl_modern_adt::fog::sun
 {
@@ -44,7 +44,7 @@ namespace wxl_modern_adt::fog::sun
     {
         if (apiVersion < 4u)
             return 0u;
-        return WXL_GXNATIVE_READS_SCENE | WXL_GXNATIVE_READS_LINEAR_DEPTH | WXL_GXNATIVE_READS_STENCIL;
+        return WXL_GX_NATIVE_READS_SCENE | WXL_GX_NATIVE_READS_LINEAR_DEPTH | WXL_GX_NATIVE_READS_STENCIL;
     }
 
     /// Live settings update (RetailSunShafts, RetailSunShaftsStrength).

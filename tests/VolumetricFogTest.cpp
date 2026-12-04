@@ -76,7 +76,7 @@ int main()
             many.circles.push_back({static_cast<float>(i), 0.0f, 10.0f});
         const Params q = Make(LookingEast(camera), look, many, grid, left);
         Check(q.count == kMaxRows && left == 300 - (kMaxRows - kFixedRows) + 1, "too many parts: the rows full, the rest counted out");
-        Check(q.Bytes() <= WXL_GXNATIVE_MAX_PARAM_BYTES, "never more than a pass's 4 KiB");
+        Check(q.Bytes() <= WXL_GX_NATIVE_MAX_PARAM_BYTES, "never more than a pass's 4 KiB");
         wall::Shape onlySquare;
         onlySquare.polygons.push_back(square);
         const Params r = Make(LookingEast(camera), look, onlySquare, grid, left);
@@ -357,7 +357,7 @@ int main()
             Check(clamped.rows[0][0] == 2.0f && sun::BuildParams(-1.0f).rows[0][0] == 0.0f,
                   "sun shafts v4: strength clamped to [0.0, 2.0]");
             Check(sun::PassFlags(3u) == 0u &&
-                      sun::PassFlags(4u) == (WXL_GXNATIVE_READS_SCENE | WXL_GXNATIVE_READS_LINEAR_DEPTH | WXL_GXNATIVE_READS_STENCIL),
+                      sun::PassFlags(4u) == (WXL_GX_NATIVE_READS_SCENE | WXL_GX_NATIVE_READS_LINEAR_DEPTH | WXL_GX_NATIVE_READS_STENCIL),
                   "sun shafts v4: gated to apiVersion >= 4 with SCENE | LINEAR_DEPTH | STENCIL");
         }
     }

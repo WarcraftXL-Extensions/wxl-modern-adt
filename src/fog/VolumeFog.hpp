@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The volumetric fogs of retail maps (<map>_fogs.wdt), lit by the light's colours and the map's point lights (<map>_lgt.wdt,
-// as src/maplight lights the surfaces: fog/VolumeLightGrid.hpp):
+// The volumetric fogs of retail maps (<map>_fogs.wdt), lit by the light's colours and the map's lights (the scene's
+// wxl.maplight lamps, as the surfaces are lit: fog/VolumeLightGrid.hpp):
 // read natively when the map changes, marched at half size and laid over the opaque world at the second liquid pass, after
 // the height fog and before the water copies the scene (fog/FogPass.cpp calls Draw). Every use of a field that is not
 // confirmed is described in fog/VolumeFogData.hpp.

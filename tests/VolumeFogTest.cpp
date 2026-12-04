@@ -9,7 +9,8 @@
 #include "fog/RetailFogModel.hpp"
 #include "fog/VolumeFogData.hpp"
 #include "fog/VolumeLightGrid.hpp"
-#include "maplight/MapLights.hpp"
+
+#include "wxl/abi/MapLight.h"
 
 #include <algorithm>
 #include <array>
@@ -20,7 +21,6 @@
 #include <cstring>
 #include <fstream>
 #include <iterator>
-#include <span>
 #include <string>
 #include <vector>
 
@@ -86,12 +86,28 @@ namespace
         Check(!ReadFogVolumes(cut.data(), cut.size(), fogs, why), "ReadFogVolumes: a chunk past the end is refused");
     }
 
-    PointLightDef Lamp(float x, float y, float z, float start, float end, float intensity)
+    /// A lamp's terms as the scene makes them: 1 at its start and 1/16 at its end, no linear term, the constant held at 0.25 or more
+    /// (a start past a quarter of the end keeps the end alone).
+    void Terms(WXL_MapLightLamp& l)
     {
-        PointLightDef l;
+        const float q = 15.0f / (l.end * l.end - l.start * l.start);
+        const float c = 1.0f - q * l.start * l.start;
+        l.linear = 0.0f;
+        if (c >= 0.25f) {
+            l.constant = c, l.quadratic = q;
+        } else {
+            l.constant = 0.25f, l.quadratic = (16.0f - 0.25f) / (l.end * l.end);
+        }
+    }
+
+    /// A white lamp of `intensity` with the scene's terms (the colour the service gives is the file's times its intensity).
+    WXL_MapLightLamp Lamp(float x, float y, float z, float start, float end, float intensity)
+    {
+        WXL_MapLightLamp l{};
         l.position[0] = x, l.position[1] = y, l.position[2] = z;
-        l.colour[0] = l.colour[1] = l.colour[2] = 1.0f;
-        l.attenuationStart = start, l.attenuationEnd = end, l.intensity = intensity;
+        l.colour[0] = l.colour[1] = l.colour[2] = intensity;
+        l.start = start, l.end = end;
+        Terms(l);
         return l;
     }
 
@@ -105,7 +121,7 @@ namespace
 
     /// A walk of the camera, each step built shifted (RetailVolumeFogGridShift) and whole: the same texels, sums, peak and lamps
     /// to the bit; the whole and shifted builds' processor time summed into `wholeMs` and `shiftedMs`.
-    bool SameWalk(const std::vector<PointLightDef>& lights, const std::vector<std::array<float, 3>>& walk, float softness, double& wholeMs,
+    bool SameWalk(const std::vector<WXL_MapLightLamp>& lights, const std::vector<std::array<float, 3>>& walk, float softness, double& wholeMs,
                   double& shiftedMs, uint32_t& shiftedBuilds)
     {
         LARGE_INTEGER hz, t0, t1;
@@ -143,12 +159,12 @@ namespace
             seed = seed * 1664525u + 1013904223u;
             return static_cast<float>(seed >> 8) / 16777216.0f;
         };
-        std::vector<PointLightDef> lights;
+        std::vector<WXL_MapLightLamp> lights;
         for (int i = 0; i < 600; ++i) {
-            PointLightDef l = Lamp(-300 + 600 * next(), -300 + 600 * next(), -40 + 80 * next(), 2 * next(), 5 + 40 * next(), 0.5f + next());
+            WXL_MapLightLamp l = Lamp(-300 + 600 * next(), -300 + 600 * next(), -40 + 80 * next(), 2 * next(), 5 + 40 * next(), 0.5f + next());
             l.colour[0] = next(), l.colour[1] = next(), l.colour[2] = next();
             if (i % 5 == 0) {
-                l.spot = true;
+                l.flags = WXL_MAP_LIGHT_LAMP_SPOT;
                 const float z = -1.0f + 2.0f * next(), t = 6.2831853f * next(), q = std::sqrt(std::max(0.0f, 1.0f - z * z));
                 l.direction[0] = q * std::cos(t), l.direction[1] = q * std::sin(t), l.direction[2] = z;
                 l.cosOuter = 0.5f * next(), l.cosInner = l.cosOuter + 0.4f * next() + 0.01f;
@@ -178,25 +194,35 @@ namespace
         Check(BuildLightGrid(lights, 2, c0, 0.4f, g, true) && !g.shifted, "BuildLightGrid shifted: the softness changed, built whole");
     }
 
-    /// The lamps' curve is the surfaces' (maplight::Attenuate) seen from a least distance; the grid sums every lamp of its
-    /// reach, world-aligned, and spreads a lamp smoothly from cell to cell.
+    /// The lamps' curve is the lamp's own (the surfaces') seen from a least distance; the grid sums every lamp of its reach,
+    /// world-aligned, and spreads a lamp smoothly from cell to cell.
     void Lamps()
     {
-        const PointLightDef l = Lamp(0, 0, 0, 3.66f, 27.69f, 1.0f);   // 2706's median lamp
-        const wxl_modern_adt::maplight::Attenuation a = wxl_modern_adt::maplight::Attenuate(l.attenuationStart, l.attenuationEnd);
-        const float r0 = LampMinRadius(l.attenuationEnd, 0.0f);
-        Check(Near(LampLevel(l, 10.0f, 0.0f), 1.0f / (a.constant + a.quadratic * (100.0f + r0 * r0))),
+        const WXL_MapLightLamp l = Lamp(0, 0, 0, 3.66f, 27.69f, 1.0f);   // 2706's median lamp
+        const float r0 = LampMinRadius(l.end, 0.0f);
+        Check(Near(LampLevel(l, 10.0f, 0.0f), 1.0f / (l.constant + l.quadratic * (100.0f + r0 * r0))),
               "LampLevel: softness 0, the surfaces' 1 / (c + q d^2) seen from 1.5 yards at least");
+        WXL_MapLightLamp linear = l;
+        linear.linear = 0.02f;
+        Check(LampLevel(linear, 10.0f, 0.0f) < LampLevel(l, 10.0f, 0.0f), "LampLevel: a linear term lowers the level");
         Check(LampLevel(l, 0.0f, 0.5f) < LampLevel(l, 0.0f, 0.0f) && LampLevel(l, 0.0f, 0.5f) < 0.6f,
               "LampLevel: softness 0.5 holds the lamp's own place under 0.6 (no glare up close)");
         Check(LampLevel(l, 27.69f, 0.5f) == 0.0f && LampLevel(l, 20.0f, 0.5f) > LampLevel(l, 24.0f, 0.5f) && LampLevel(l, 24.0f, 0.5f) > 0.0f,
               "LampLevel: falls to 0 at attenuationEnd");
 
-        std::vector<PointLightDef> lights = {Lamp(12, 4, 2, 3.66f, 27.69f, 1.0f), Lamp(900, 0, 0, 3.66f, 27.69f, 1.0f)};
+        std::vector<WXL_MapLightLamp> lights = {Lamp(12, 4, 2, 3.66f, 27.69f, 1.0f), Lamp(900, 0, 0, 3.66f, 27.69f, 1.0f)};
         LightGrid grid;
         float camera[3] = {1.0f, 1.0f, 1.0f};
+        float box[6];
+        LightGridBox(camera, box);
+        Check(Near(box[3] - box[0], 384.0f) && Near(box[4] - box[1], 384.0f) && Near(box[5] - box[2], 128.0f) && box[0] <= camera[0] &&
+                  camera[0] < box[3] && box[2] <= camera[2] && camera[2] < box[5],
+              "LightGridBox: 384 x 384 x 128 yards around the camera's cell");
+        Check(LightGridStale(grid, camera, 0.5f, 1), "LightGridStale: a grid not built yet is stale");
         Check(BuildLightGrid(lights, 1, camera, 0.5f, grid) && grid.lights == 1, "BuildLightGrid: the lamp near, not the one 900 yards away");
         camera[0] = 3.0f;   // the same 8-yard cell
+        Check(!LightGridStale(grid, camera, 0.5f, 1) && LightGridStale(grid, camera, 0.5f, 2) && LightGridStale(grid, camera, 0.4f, 1),
+              "LightGridStale: the same cell, softness and generation are not stale, another generation or softness is");
         Check(!BuildLightGrid(lights, 1, camera, 0.5f, grid), "BuildLightGrid: not built again inside the same cell");
         const uint32_t here = At(grid, 12, 4, 2);
         // Along the line through the lamp, within 16 yards of it: the largest step from one cell to the next (the
@@ -285,63 +311,6 @@ namespace
             extras += v.hasExtra;
         Check(read && fogs.size() == 12 && extras == 12 && fogs[0].id == 1763 && Near(fogs[0].extra[0], 420.0f) && fogs[0].model == 1728354,
               "2706_fogs.wdt: 12 volumes, each with its VFEX (1763: 420 yards, fogvolume_test03)");
-
-        std::ifstream lgt(std::string(dir) + "/2706_lgt.wdt", std::ios::binary);
-        const std::vector<uint8_t> lgtBytes((std::istreambuf_iterator<char>(lgt)), std::istreambuf_iterator<char>());
-        const wxl_modern_adt::maplight::File lf = wxl_modern_adt::maplight::Parse(std::span<const uint8_t>(lgtBytes.data(), lgtBytes.size()));
-        std::vector<PointLightDef> points;
-        for (const wxl_modern_adt::maplight::Record& r : lf.points) {
-            if (wxl_modern_adt::maplight::Rule(r, false) != wxl_modern_adt::maplight::Skip::None)
-                continue;
-            PointLightDef l;
-            l.position[0] = r.position.x, l.position[1] = r.position.y, l.position[2] = r.position.z;
-            l.colour[0] = r.r / 255.0f, l.colour[1] = r.g / 255.0f, l.colour[2] = r.b / 255.0f;
-            l.attenuationStart = r.attenuationStart, l.attenuationEnd = r.attenuationEnd, l.intensity = r.intensity;
-            points.push_back(l);
-        }
-        // Around a few lamps: the lamps summed and the largest sum, at softness 0 and 0.5.
-        float peak0 = 0, peak5 = 0;
-        uint32_t most = 0;
-        for (size_t i = 0; i < points.size(); i += 97) {
-            const float camera[3] = {points[i].position[0], points[i].position[1], points[i].position[2]};
-            LightGrid g0, g5;
-            BuildLightGrid(points, 1, camera, 0.0f, g0);
-            BuildLightGrid(points, 1, camera, 0.5f, g5);
-            peak0 = std::max(peak0, g0.peak), peak5 = std::max(peak5, g5.peak), most = std::max(most, g5.lights);
-        }
-        std::printf("     2706 grid: up to %u lamps summed, largest sum %.2f at softness 0, %.2f at 0.5\n", most, peak0, peak5);
-        Check(!points.empty() && most > 8 && peak5 < peak0, "2706_lgt.wdt: more than eight lamps in the grid, softness lowers the peaks");
-
-        // A walk through the city from lamp to lamp, its spots in by their cones as in the game: shifted and whole the same,
-        // and their costs.
-        for (const wxl_modern_adt::maplight::Record& r : lf.spots) {
-            if (wxl_modern_adt::maplight::Rule(r, true) != wxl_modern_adt::maplight::Skip::None)
-                continue;
-            PointLightDef l;
-            l.position[0] = r.position.x, l.position[1] = r.position.y, l.position[2] = r.position.z;
-            l.colour[0] = r.r / 255.0f, l.colour[1] = r.g / 255.0f, l.colour[2] = r.b / 255.0f;
-            l.attenuationStart = r.attenuationStart, l.attenuationEnd = r.attenuationEnd, l.intensity = r.intensity;
-            const wxl_modern_adt::maplight::Cone cone = wxl_modern_adt::maplight::SpotCone(r);
-            l.spot = true;
-            l.direction[0] = cone.direction.x, l.direction[1] = cone.direction.y, l.direction[2] = cone.direction.z;
-            l.cosInner = cone.cosInner, l.cosOuter = cone.cosOuter;
-            points.push_back(l);
-        }
-        std::vector<std::array<float, 3>> walk;
-        for (size_t i = 0; i + 13 < points.size() && walk.size() < 2000; i += 13) {
-            const float* a = points[i].position;
-            const float* b = points[i + 13].position;
-            for (int k = 0; k < 40; ++k) {
-                const float t = static_cast<float>(k) / 40.0f;
-                walk.push_back({a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t + 2.0f});
-            }
-        }
-        double wholeMs = 0, shiftedMs = 0;
-        uint32_t builds = 0;
-        const bool same = SameWalk(points, walk, 0.5f, wholeMs, shiftedMs, builds);
-        std::printf("     2706 walk: %zu lamps and spots, %u shifted builds, %.3f ms each against %.3f whole\n", points.size(), builds,
-                    builds ? shiftedMs / builds : 0.0, builds ? wholeMs / builds : 0.0);
-        Check(same && builds > 0, "2706_lgt.wdt: the shifted grid the same as the whole one along a walk through the city");
     }
 }
 

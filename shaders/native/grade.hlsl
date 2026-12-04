@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The colour grading pass as a native program of wxl.gxnative ("wxl-modern-adt/grade"): run by a renderer that draws the
-// client's GX stream itself (src/api/GxNativeApi.h), over a full-screen triangle, after the world and before the
+// client's GX stream itself (wxl/abi/GxNative.h), over a full-screen triangle, after the world and before the
 // interface. The same arithmetic as shaders/ColorGrade.hlsl (the Direct3D 9 pass) and grade/ColorGrade.cpp (its CPU twin):
 // the scene's colour moved by one or two lookup tables (strips of N slices, N x N wide and N high: slice = blue, column =
 // red, row = green), each by its weight.
@@ -10,7 +10,7 @@
 //
 // What the renderer hands the program (its push constant, 64 bytes, abi 1 of WXL_GxNativeFrame::abi):
 //   params      device address of the pass's parameter block (GradeParams below), 0 when the pass sends none
-//   scene       the scene's colour so far (WXL_GXNATIVE_READS_SCENE): a bindless image slot (bits 0-15) and a sampler
+//   scene       the scene's colour so far (WXL_GX_NATIVE_READS_SCENE): a bindless image slot (bits 0-15) and a sampler
 //               slot (bits 16-31), 0xFFFFFFFF when the renderer could not give it
 //   inputs[0]   table A (WXL_GxNativeInput 0: a CGxTex, linear clamp), inputs[1] table B (the same; read only when its
 //               weight is above 0)

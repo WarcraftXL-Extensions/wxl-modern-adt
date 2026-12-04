@@ -23,10 +23,10 @@ namespace wxl_modern_adt::fog::volumetric
         {
             WXL_GxNativeInput in;
             std::memset(&in, 0, sizeof in);
-            in.kind = WXL_GXNATIVE_INPUT_VOLUME;
+            in.kind = WXL_GX_NATIVE_INPUT_VOLUME;
             in.sampler = sampler;
-            in.texture = WXL_GXNATIVE_VOLUME(number, format);
-            in.reserved = WXL_GXNATIVE_VOLUME_SIZE(w, h, d);
+            in.texture = WXL_GX_NATIVE_VOLUME(number, format);
+            in.reserved = WXL_GX_NATIVE_VOLUME_SIZE(w, h, d);
             return in;
         }
 
@@ -217,7 +217,7 @@ namespace wxl_modern_adt::fog::volumetric
     uint32_t Describe(const Grid& grid, bool odd, Pass (&out)[4])
     {
         const uint32_t current = odd ? kMediaOdd : kMediaEven, before = odd ? kMediaEven : kMediaOdd;
-        const uint32_t half = WXL_GXNATIVE_VOLUME_RGBA16F;
+        const uint32_t half = WXL_GX_NATIVE_VOLUME_RGBA16F;
         for (Pass& p : out)
             p = Pass{};
         uint32_t n = 0;
@@ -225,9 +225,9 @@ namespace wxl_modern_adt::fog::volumetric
         {
             Pass& p = out[n++];
             p.name = kPrograms[0];
-            p.flags = WXL_GXNATIVE_COMPUTE;
+            p.flags = WXL_GX_NATIVE_COMPUTE;
             p.rect[0] = p.rect[1] = p.rect[2] = static_cast<int32_t>(kNoiseSize / 4);
-            p.inputs[0] = VolumeInput(kNoise, WXL_GXNATIVE_VOLUME_RGBA8, kNoiseSize, kNoiseSize, kNoiseSize, WXL_GXNATIVE_SAMPLER_STORAGE);
+            p.inputs[0] = VolumeInput(kNoise, WXL_GX_NATIVE_VOLUME_RGBA8, kNoiseSize, kNoiseSize, kNoiseSize, WXL_GX_NATIVE_SAMPLER_STORAGE);
             p.inputCount = 1;
         }
         // vfog_inject: this frame's media by address, the noise sampled, the frame before's media by address (read filtered:
@@ -235,11 +235,11 @@ namespace wxl_modern_adt::fog::volumetric
         {
             Pass& p = out[n++];
             p.name = kPrograms[1];
-            p.flags = WXL_GXNATIVE_COMPUTE;
+            p.flags = WXL_GX_NATIVE_COMPUTE;
             p.rect[0] = static_cast<int32_t>(Ceil8(grid.x)), p.rect[1] = static_cast<int32_t>(Ceil8(grid.y)), p.rect[2] = static_cast<int32_t>(grid.z);
-            p.inputs[0] = VolumeInput(current, half, grid.x, grid.y, grid.z, WXL_GXNATIVE_SAMPLER_STORAGE);
-            p.inputs[1] = VolumeInput(kNoise, WXL_GXNATIVE_VOLUME_RGBA8, kNoiseSize, kNoiseSize, kNoiseSize, WXL_GXNATIVE_SAMPLER_LINEAR_WRAP);
-            p.inputs[2] = VolumeInput(before, half, grid.x, grid.y, grid.z, WXL_GXNATIVE_SAMPLER_STORAGE);
+            p.inputs[0] = VolumeInput(current, half, grid.x, grid.y, grid.z, WXL_GX_NATIVE_SAMPLER_STORAGE);
+            p.inputs[1] = VolumeInput(kNoise, WXL_GX_NATIVE_VOLUME_RGBA8, kNoiseSize, kNoiseSize, kNoiseSize, WXL_GX_NATIVE_SAMPLER_LINEAR_WRAP);
+            p.inputs[2] = VolumeInput(before, half, grid.x, grid.y, grid.z, WXL_GX_NATIVE_SAMPLER_STORAGE);
             p.inputCount = 3;
             p.params = true;
         }
@@ -247,10 +247,10 @@ namespace wxl_modern_adt::fog::volumetric
         {
             Pass& p = out[n++];
             p.name = kPrograms[2];
-            p.flags = WXL_GXNATIVE_COMPUTE;
+            p.flags = WXL_GX_NATIVE_COMPUTE;
             p.rect[0] = static_cast<int32_t>(Ceil8(grid.x)), p.rect[1] = static_cast<int32_t>(Ceil8(grid.y)), p.rect[2] = 1;
-            p.inputs[0] = VolumeInput(kIntegrated, half, grid.x, grid.y, grid.z, WXL_GXNATIVE_SAMPLER_STORAGE);
-            p.inputs[1] = VolumeInput(current, half, grid.x, grid.y, grid.z, WXL_GXNATIVE_SAMPLER_STORAGE);
+            p.inputs[0] = VolumeInput(kIntegrated, half, grid.x, grid.y, grid.z, WXL_GX_NATIVE_SAMPLER_STORAGE);
+            p.inputs[1] = VolumeInput(current, half, grid.x, grid.y, grid.z, WXL_GX_NATIVE_SAMPLER_STORAGE);
             p.inputCount = 2;
             p.params = true;
         }
@@ -258,8 +258,8 @@ namespace wxl_modern_adt::fog::volumetric
         {
             Pass& p = out[n++];
             p.name = kPrograms[3];
-            p.flags = WXL_GXNATIVE_READS_DEPTH | WXL_GXNATIVE_BLEND;
-            p.inputs[0] = VolumeInput(kIntegrated, half, grid.x, grid.y, grid.z, WXL_GXNATIVE_SAMPLER_STORAGE);
+            p.flags = WXL_GX_NATIVE_READS_DEPTH | WXL_GX_NATIVE_BLEND;
+            p.inputs[0] = VolumeInput(kIntegrated, half, grid.x, grid.y, grid.z, WXL_GX_NATIVE_SAMPLER_STORAGE);
             p.inputCount = 1;
             p.params = true;
         }

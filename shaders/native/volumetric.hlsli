@@ -14,7 +14,7 @@
 //   vfog_integrate  (compute) front to back along each froxel column: the light gathered and the share of the scene left
 //   vfog_apply      (pixel)   over the scene by the window's depth, blended by its alpha
 //
-// The volumes (WXL_GXNATIVE_INPUT_VOLUME of wxl-modern-adt): 1 the noise (RGBA8 64^3, sampled), 2 and 3 the froxels' media
+// The volumes (WXL_GX_NATIVE_INPUT_VOLUME of wxl-modern-adt): 1 the noise (RGBA8 64^3, sampled), 2 and 3 the froxels' media
 // of even and odd frames (RGBA16F: rgb the light scattered toward the eye per yard, a the extinction per yard), 4 the
 // integrated volume (RGBA16F: rgb the light gathered from the eye to the slice's far side, a the share of the scene left
 // there); 2, 3 and 4 always by address (LoadVolume filters them).

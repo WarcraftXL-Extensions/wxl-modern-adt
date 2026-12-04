@@ -4,10 +4,11 @@
 
 #pragma once
 
-#include "api/GxNativeApi.h"
-#include "wxl/abi/Light.h"
 #include "fog/RetailFogModel.hpp"
 #include "water/WaterModel.hpp"
+
+#include "wxl/abi/GxNative.h"
+#include "wxl/abi/Light.h"
 
 #include <cstdint>
 
@@ -68,7 +69,7 @@ namespace wxl_modern_adt::water::native
         const char* name = "";
         uint32_t flags = 0;
         int32_t rect[4] = {};
-        WXL_GxNativeInput inputs[WXL_GXNATIVE_MAX_INPUTS] = {};
+        WXL_GxNativeInput inputs[WXL_GX_NATIVE_MAX_INPUTS] = {};
         uint32_t inputCount = 0;
         bool hasParams = false;
     };
@@ -85,6 +86,6 @@ namespace wxl_modern_adt::water::native
     /// Describes the pre-water depth capture compute pass (volume 11).
     PassDesc DescribeDepth(uint32_t width, uint32_t height);
 
-    /// Describes the full-screen retail water shading pixel pass (sets WXL_GXNATIVE_READS_LIGHTS on v4 when shared lights are uploaded).
+    /// Describes the full-screen retail water shading pixel pass (sets WXL_GX_NATIVE_READS_LIGHTS on v4 when shared lights are uploaded).
     PassDesc DescribeShade(uint32_t width, uint32_t height, bool useSharedLights = false);
 }

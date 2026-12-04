@@ -7,8 +7,7 @@
 #include "fog/VolumeFogData.hpp"
 #include "fog/VolumeFogDevice.hpp"
 #include "fog/VolumeLightGrid.hpp"
-#include "maplight/MapLights.hpp"
-#include "maplight/play/MapLightScene.hpp"
+#include "lights/MapLightUse.hpp"
 
 #include "wxl/Log.hpp"
 #include "wxl/offsets/CMap.hpp"
@@ -21,7 +20,6 @@
 #include <cstdio>
 #include <cstring>
 #include <string>
-#include <span>
 #include <unordered_set>
 #include <vector>
 
@@ -43,7 +41,7 @@ namespace wxl_modern_adt::fog::volume
         bool g_on = true;
         // Fixed at the values chosen for the volumetric fog, formerly the settings
         // RetailVolumeFogSteps, RetailVolumeFogLevel, RetailVolumeFogDensity, RetailVolumeFogTopFade, RetailVolumeFogEdgeNoise and
-        // RetailVolumeFogLightSoftness. The map lights always light the volumes (formerly RetailVolumeFogLights).
+        // RetailVolumeFogLightSoftness. The scene's map lights always light the volumes (formerly RetailVolumeFogLights).
         constexpr int g_steps = 14;          // steps marched through each volume a pixel
         constexpr int g_level = 2;           // the volumes drawn: fogLevel at most this (the newer client's volumeFogLevel)
         constexpr float g_density = 1.0f;    // the volumes' density times this (1: as read, a chosen unit)
@@ -63,9 +61,7 @@ namespace wxl_modern_adt::fog::volume
 
         std::string g_map;
         std::vector<FogVolumeDef> g_defs;
-        std::vector<PointLightDef> g_points;
-        uint32_t g_pointsMade = 0;   // the lights' generation (the grid is built again when it changes)
-        bool g_spots = false;
+        std::vector<WXL_MapLightLamp> g_lamps;   // the lamps reaching the grid's box, as the grid was last built
         LightGrid g_grid;
         std::vector<uint8_t> g_noise;
         device::VolumeFogDevice g_gpu;
@@ -92,17 +88,20 @@ namespace wxl_modern_adt::fog::volume
             return ok;
         }
 
-        /// The map's two files, when its directory name changes.
+        lights::MapLightUse& MapLights()
+        {
+            static lights::MapLightUse use("the volumetric fog's lamps");
+            return use;
+        }
+
+        /// The map's fogs file, when its directory name changes.
         void Load()
         {
             const char* name = reinterpret_cast<const char*>(off::CMap::mapName);
-            if (!name || !name[0] || (g_map == name && g_spots == maplight::Spots()))
+            if (!name || !name[0] || g_map == name)
                 return;
-            g_spots = maplight::Spots();
             g_map = name;
             g_defs.clear();
-            g_points.clear();
-            ++g_pointsMade;
             g_told.clear();
             char path[260];
             std::vector<uint8_t> bytes;
@@ -117,33 +116,10 @@ namespace wxl_modern_adt::fog::volume
                 extras += v.hasExtra;
                 drawn += static_cast<int>(v.level) <= g_level;
             }
-            std::snprintf(path, sizeof path, "World\\Maps\\%s\\%s_lgt.wdt", name, name);
-            bytes.clear();
-            // The map's lights as src/maplight reads and makes them: its point lights, and its spot lights with MapLightSpots
-            // through their cones (maplight::SpotCone), as the surfaces are lit.
-            if (ReadFile(path, bytes)) {
-                const maplight::File lights = maplight::Parse(std::span<const uint8_t>(bytes.data(), bytes.size()));
-                for (const std::vector<maplight::Record>* list : {&lights.points, &lights.spots})
-                    for (const maplight::Record& r : *list) {
-                        if (maplight::Rule(r, g_spots) != maplight::Skip::None)
-                            continue;
-                        PointLightDef l;
-                        l.position[0] = r.position.x, l.position[1] = r.position.y, l.position[2] = r.position.z;
-                        l.colour[0] = r.r / 255.0f, l.colour[1] = r.g / 255.0f, l.colour[2] = r.b / 255.0f;
-                        l.attenuationStart = r.attenuationStart, l.attenuationEnd = r.attenuationEnd, l.intensity = r.intensity;
-                        if (r.spot) {
-                            const maplight::Cone cone = maplight::SpotCone(r);
-                            l.spot = true;
-                            l.direction[0] = cone.direction.x, l.direction[1] = cone.direction.y, l.direction[2] = cone.direction.z;
-                            l.cosInner = cone.cosInner, l.cosOuter = cone.cosOuter;
-                        }
-                        g_points.push_back(l);
-                    }
-            }
             if (!g_defs.empty())
                 wxl::Log::Info("volume fog: map {}: {} volumes in its _fogs.wdt ({} with a VFEX), {} at fogLevel <= {} (RetailVolumeFogLevel); "
-                               "{} lights of its _lgt.wdt made as maplight makes them (spots {})",
-                               g_map, g_defs.size(), extras, drawn, g_level, g_points.size(), g_spots ? "in, by their cones" : "left out");
+                               "the map's lights are the scene's (wxl.maplight)",
+                               g_map, g_defs.size(), extras, drawn, g_level);
         }
 
         void TellVolume(const FogVolumeDef& v, const VolumeBox& b)
@@ -251,12 +227,22 @@ namespace wxl_modern_adt::fog::volume
         }
         if (nearby.empty())
             return;
-        // The lamps: every map light of the grid's reach, summed with the surfaces' curve and colour (VolumeLightGrid.hpp),
-        // times the map lights' scale now (the day); none with the map lights off.
-        const float lampScale = maplight::ColourScale();
+        // The lamps: every map light of the grid's reach (the scene's Lamps over the grid's box, asked when the grid is built
+        // again: the camera's cell, the softness or the lights' generation changed), summed with the surfaces' curve and colour
+        // (VolumeLightGrid.hpp), times the map lights' scale now (the day); none without the service or the map's lights.
+        const wxl::MapLight* map = MapLights().Get();
+        const float lampScale = map ? map->ColourScale() : 0.0f;
+        const uint32_t generation = map ? map->Generation() : 0u;
         LARGE_INTEGER t0, t1, hz;
         QueryPerformanceCounter(&t0);
-        if (lampScale > 0.0f && BuildLightGrid(g_points, g_pointsMade, f.camera, g_softness, g_grid, g_shift)) {
+        if (lampScale > 0.0f && LightGridStale(g_grid, f.camera, g_softness, generation)) {
+            float box[6];
+            LightGridBox(f.camera, box);
+            uint32_t reached = 0;
+            map->Lamps(box, nullptr, 0, &reached);
+            g_lamps.resize(reached);
+            g_lamps.resize(map->Lamps(box, g_lamps.data(), reached));
+            BuildLightGrid(g_lamps, generation, f.camera, g_softness, g_grid, g_shift);
             QueryPerformanceCounter(&t1);
             QueryPerformanceFrequency(&hz);
             const double ms = 1000.0 * static_cast<double>(t1.QuadPart - t0.QuadPart) / static_cast<double>(hz.QuadPart);
@@ -401,7 +387,7 @@ namespace wxl_modern_adt::fog::volume
                 boxes += static_cast<int>(v.level) <= g_level && v.model == 0;
             }
             wxl::Log::Info("fog volumes (native): map {}: {} VFOG of its _fogs.wdt at fogLevel <= {} as sources of the volumetric fog ({} boxes: "
-                           "model 0, the errorcube; {} ellipsoids: a shape model), the {} nearest a frame at most; the lamps of its _lgt.wdt do not "
+                           "model 0, the errorcube; {} ellipsoids: a shape model), the {} nearest a frame at most; the scene's map lights do not "
                            "light them there (the Direct3D 9 pass's grid is not made)",
                            g_map, drawn, g_level, boxes, drawn - boxes, volumetric::kMaxVfogs);
         }

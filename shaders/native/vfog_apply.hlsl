@@ -4,7 +4,7 @@
 // a jump out of the wall (fog/FogWall.cpp) on top: the fog's colour over everything by its share.
 //
 // Input 0: the integrated volume (volume 4, by address, read filtered: LoadVolume); the window's depth
-// (WXL_GXNATIVE_READS_DEPTH). Blended over the back buffer by its alpha (WXL_GXNATIVE_BLEND).
+// (WXL_GX_NATIVE_READS_DEPTH). Blended over the back buffer by its alpha (WXL_GX_NATIVE_BLEND).
 
 #include "volumetric.hlsli"
 

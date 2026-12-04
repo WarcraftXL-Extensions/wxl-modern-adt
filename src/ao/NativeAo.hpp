@@ -5,7 +5,7 @@
 
 #include <cstdint>
 
-class GxNative;
+namespace wxl { class GxNative; }
 
 namespace wxl_modern_adt::ao
 {
@@ -20,5 +20,5 @@ namespace wxl_modern_adt::ao
     bool Enabled();
 
     /// Submits the 3 native ambient occlusion passes over the pure opaque world (called at OnLiquidRender pass 1 before height fog and water).
-    void Draw(const GxNative& gx, uint32_t width, uint32_t height, float shadowOpacity);
+    void Draw(const wxl::GxNative& gx, uint32_t width, uint32_t height, float shadowOpacity);
 }

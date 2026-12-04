@@ -41,17 +41,6 @@ set_target_properties(wxl-modern-adt-sound PROPERTIES
 target_include_directories(wxl-modern-adt-sound PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 list(REMOVE_ITEM WXL_MODERN_ADT_SRC ${WXL_MODERN_ADT_SOUND})
 
-# The retail map lights as records and the client's point light terms (no client code; src/maplight/play/ is the client's
-# side, in the DLL): linked by the DLL and the tests.
-file(GLOB WXL_MODERN_ADT_MAPLIGHT CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/maplight/*.cpp")
-add_library(wxl-modern-adt-maplight STATIC ${WXL_MODERN_ADT_MAPLIGHT})
-set_target_properties(wxl-modern-adt-maplight PROPERTIES
-    CXX_STANDARD 20
-    CXX_STANDARD_REQUIRED ON
-    MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
-target_include_directories(wxl-modern-adt-maplight PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
-list(REMOVE_ITEM WXL_MODERN_ADT_SRC ${WXL_MODERN_ADT_MAPLIGHT})
-
 wxl_add_extension(wxl-modern-adt
     SOURCES ${WXL_MODERN_ADT_SRC}
     MANIFEST wxl.json
@@ -62,8 +51,7 @@ wxl_add_extension(wxl-modern-adt
              src/sound/SoundSettings.hpp
              src/post/PostSettings.hpp
              src/draw/DiagnosticsSettings.hpp
-             src/maplight/MapLightSettings.hpp
-    LINK WarcraftXL::offsets wxl-modern-adt-format wxl-modern-adt-far wxl-modern-adt-sound wxl-modern-adt-maplight)
+    LINK WarcraftXL::offsets wxl-modern-adt-format wxl-modern-adt-far wxl-modern-adt-sound)
 target_include_directories(wxl-modern-adt PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 
 # The extension's own Direct3D 9 programs (programs/*.hlsl and shaders/*.hlsl: the terrain families, the retail water and

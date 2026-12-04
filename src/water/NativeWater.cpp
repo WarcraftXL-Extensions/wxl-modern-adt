@@ -42,10 +42,10 @@ namespace wxl_modern_adt::water::native
         WXL_GxNativeInput VolumeInput(uint32_t number, uint32_t format, uint32_t w, uint32_t h, uint32_t d, uint32_t sampler)
         {
             WXL_GxNativeInput in{};
-            in.kind = WXL_GXNATIVE_INPUT_VOLUME;
+            in.kind = WXL_GX_NATIVE_INPUT_VOLUME;
             in.sampler = sampler;
-            in.texture = WXL_GXNATIVE_VOLUME(number, format);
-            in.reserved = WXL_GXNATIVE_VOLUME_SIZE(w, h, d);
+            in.texture = WXL_GX_NATIVE_VOLUME(number, format);
+            in.reserved = WXL_GX_NATIVE_VOLUME_SIZE(w, h, d);
             return in;
         }
 
@@ -184,11 +184,11 @@ namespace wxl_modern_adt::water::native
     {
         PassDesc d{};
         d.name = kProgramNoise;
-        d.flags = WXL_GXNATIVE_COMPUTE;
+        d.flags = WXL_GX_NATIVE_COMPUTE;
         d.rect[0] = static_cast<int32_t>(Ceil8(kNoiseSize));
         d.rect[1] = static_cast<int32_t>(Ceil8(kNoiseSize));
         d.rect[2] = 1;
-        d.inputs[0] = VolumeInput(kVolumeNoise, WXL_GXNATIVE_VOLUME_RGBA16F, kNoiseSize, kNoiseSize, 1, WXL_GXNATIVE_SAMPLER_STORAGE);
+        d.inputs[0] = VolumeInput(kVolumeNoise, WXL_GX_NATIVE_VOLUME_RGBA16F, kNoiseSize, kNoiseSize, 1, WXL_GX_NATIVE_SAMPLER_STORAGE);
         d.inputCount = 1;
         d.hasParams = false;
         return d;
@@ -203,11 +203,11 @@ namespace wxl_modern_adt::water::native
 
         PassDesc d{};
         d.name = kProgramDepth;
-        d.flags = WXL_GXNATIVE_COMPUTE | WXL_GXNATIVE_READS_DEPTH;
+        d.flags = WXL_GX_NATIVE_COMPUTE | WXL_GX_NATIVE_READS_DEPTH;
         d.rect[0] = static_cast<int32_t>(Ceil8(w));
         d.rect[1] = static_cast<int32_t>(Ceil8(h));
         d.rect[2] = 1;
-        d.inputs[0] = VolumeInput(kVolumeSeabed, WXL_GXNATIVE_VOLUME_R32F, halfW, halfH, 4, WXL_GXNATIVE_SAMPLER_STORAGE);
+        d.inputs[0] = VolumeInput(kVolumeSeabed, WXL_GX_NATIVE_VOLUME_R32F, halfW, halfH, 4, WXL_GX_NATIVE_SAMPLER_STORAGE);
         d.inputCount = 1;
         d.hasParams = false;
         return d;
@@ -220,9 +220,9 @@ namespace wxl_modern_adt::water::native
 
         PassDesc d{};
         d.name = kProgramShade;
-        d.flags = WXL_GXNATIVE_READS_SCENE | WXL_GXNATIVE_READS_DEPTH | (useSharedLights ? WXL_GXNATIVE_READS_LIGHTS : 0u);
-        d.inputs[0] = VolumeInput(kVolumeNoise, WXL_GXNATIVE_VOLUME_RGBA16F, kNoiseSize, kNoiseSize, 1, WXL_GXNATIVE_SAMPLER_LINEAR_WRAP);
-        d.inputs[1] = VolumeInput(kVolumeSeabed, WXL_GXNATIVE_VOLUME_R32F, halfW, halfH, 4, WXL_GXNATIVE_SAMPLER_STORAGE);
+        d.flags = WXL_GX_NATIVE_READS_SCENE | WXL_GX_NATIVE_READS_DEPTH | (useSharedLights ? WXL_GX_NATIVE_READS_LIGHTS : 0u);
+        d.inputs[0] = VolumeInput(kVolumeNoise, WXL_GX_NATIVE_VOLUME_RGBA16F, kNoiseSize, kNoiseSize, 1, WXL_GX_NATIVE_SAMPLER_LINEAR_WRAP);
+        d.inputs[1] = VolumeInput(kVolumeSeabed, WXL_GX_NATIVE_VOLUME_R32F, halfW, halfH, 4, WXL_GX_NATIVE_SAMPLER_STORAGE);
         d.inputCount = 2;
         d.hasParams = true;
         return d;

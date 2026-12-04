@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The retail height fog as a native program of wxl.gxnative ("wxl-modern-adt/fog"): run by a renderer that draws the
-// client's GX stream itself (src/api/GxNativeApi.h), over a full-screen triangle, at the client's second liquid pass (the
+// client's GX stream itself (wxl/abi/GxNative.h), over a full-screen triangle, at the client's second liquid pass (the
 // opaque world drawn, nothing transparent yet), as the Direct3D 9 pass (shaders/RetailFog.hlsl) is. The same arithmetic:
 // the fog itself is shaders/RetailFog.hlsli, included as it is (its record declared here, from the parameter block), the
 // pixel's position from the world's depth line for line as RetailFog.hlsl; its CPU twin is fog/RetailFogModel.cpp (Evaluate,
@@ -11,10 +11,10 @@
 //
 // What the renderer hands the program (its push constant, 64 bytes, abi 1 of WXL_GxNativeFrame::abi):
 //   params      device address of the pass's parameter block (FogParams below)
-//   depth       the window's depth (WXL_GXNATIVE_READS_DEPTH): Direct3D's 0 near to 1 far, 1 where nothing was drawn; a
+//   depth       the window's depth (WXL_GX_NATIVE_READS_DEPTH): Direct3D's 0 near to 1 far, 1 where nothing was drawn; a
 //               bindless image slot (bits 0-15) and a sampler slot (bits 16-31), 0xFFFFFFFF when the renderer could not
 //               give it (then nothing is drawn)
-// SV_Position is in pixels of the target. The output is blended over the target by its alpha (WXL_GXNATIVE_BLEND):
+// SV_Position is in pixels of the target. The output is blended over the target by its alpha (WXL_GX_NATIVE_BLEND):
 // target * T + colour * (1 - T), the programs' own lerp(colour, surface, T); the target's alpha kept.
 //
 // FogParams (336 bytes, 21 rows of 4 floats, sent by fog/RetailFog.cpp; RetailFog.hlsl's c0-c20 in the same order):

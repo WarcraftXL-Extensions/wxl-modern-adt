@@ -9,7 +9,6 @@
 #include "wxl/offsets/CGxDeviceD3d.hpp"
 #include "wxl/offsets/CGxDeviceD3d9Ex.hpp"
 #include "wxl/offsets/CM2Lighting.hpp"
-#include "wxl/offsets/CM2Scene.hpp"
 #include "wxl/offsets/CMapRenderChunk.hpp"
 #include "wxl/offsets/CWorldScene.hpp"
 
@@ -26,7 +25,7 @@ namespace wxl_modern_adt::draw::terrainstats
         constexpr uintptr_t kSinglePass = off::CWorldScene::RenderChunksSinglePass, kRenderSetup = off::CMapRenderChunk::RenderSetup,
                             kAllocLayerTextures = off::CMapRenderChunk::AllocLayerTextures,
                             kBuildLighting = 0x00790440,   // CM2Lighting::ctor in the SDK's names; the use here is not confirmed
-                            kSceneSelectLights = off::CM2Scene::SelectLights, kChunkSelectLights = off::CMapRenderChunk::SelectLights,
+                            kChunkSelectLights = off::CMapRenderChunk::SelectLights,
                             kSetupGxLights = off::CM2Lighting::SetupGxLights, kSetupGxFog = off::CM2Lighting::SetupGxFog,
                             kVertexPixel = off::CMapRenderChunk::RenderSinglePassVertexPixelShader,
                             kSetVertexShader = off::CMapRenderChunk::SetVertexShader, kDeviceDraw = off::CGxDeviceD3d::Draw,
@@ -35,7 +34,7 @@ namespace wxl_modern_adt::draw::terrainstats
 
         enum Part : uint32_t
         {
-            kPass, kSetupOuter, kSetupInner, kLayers, kBuild, kSceneOuter, kSceneInner, kChunkLights, kGxLights, kGxFog,
+            kPass, kSetupOuter, kSetupInner, kLayers, kBuild, kChunkLights, kGxLights, kGxFog,
             kDrawOuter, kDrawInner, kVsOuter, kVsInner, kDevOuter, kDevInner, kFlushPart, kRsPart, kParts
         };
         struct Minute
@@ -64,7 +63,7 @@ namespace wxl_modern_adt::draw::terrainstats
         wxl::Hook<CdeclPassFn> g_singlePass;
         wxl::Hook<SetupFn> g_setupOuter, g_setupInner;
         wxl::Hook<VoidFn> g_layers, g_drawOuter, g_drawInner, g_flush, g_gxFog;
-        wxl::Hook<OneFn> g_build, g_sceneOuter, g_sceneInner, g_chunkLights, g_gxLights;
+        wxl::Hook<OneFn> g_build, g_chunkLights, g_gxLights;
         wxl::Hook<VsFn> g_vsOuter, g_vsInner;
         wxl::Hook<DrawFn> g_devOuter, g_devInner;
         wxl::Hook<RsFn> g_rs;
@@ -93,8 +92,6 @@ namespace wxl_modern_adt::draw::terrainstats
         WXL_TIMED(SetupInner, g_setupInner, kSetupInner, void __fastcall, (void* s, void* e, int32_t a), (s, e, a))
         WXL_TIMED(Layers, g_layers, kLayers, void __fastcall, (void* s, void* e), (s, e))
         WXL_TIMED(Build, g_build, kBuild, void __fastcall, (void* s, void* e, void* a), (s, e, a))
-        WXL_TIMED(SceneOuter, g_sceneOuter, kSceneOuter, void __fastcall, (void* s, void* e, void* a), (s, e, a))
-        WXL_TIMED(SceneInner, g_sceneInner, kSceneInner, void __fastcall, (void* s, void* e, void* a), (s, e, a))
         WXL_TIMED(ChunkLights, g_chunkLights, kChunkLights, void __fastcall, (void* s, void* e, void* a), (s, e, a))
         WXL_TIMED(GxLights, g_gxLights, kGxLights, void __fastcall, (void* s, void* e, void* a), (s, e, a))
         WXL_TIMED(GxFog, g_gxFog, kGxFog, void __fastcall, (void* s, void* e), (s, e))
@@ -157,13 +154,12 @@ namespace wxl_modern_adt::draw::terrainstats
             wxl::Log::Info(
                 "terrain stats (the last minute, {} frames measured, one in eight): the single pass {:.3f} ms a frame, {:.1f} chunks; a "
                 "chunk in microseconds: {:.2f} in all; its setup {:.2f} (the links on it {:.2f}; the client's: its layers' textures {:.2f}, "
-                "its lighting made {:.2f}, the scene's lights chosen {:.2f} (the links on it, map lights', {:.2f}), the chunk's lights "
-                "{:.2f}, the device's lights {:.2f}, fog {:.2f}); its draw {:.2f} (the links on it {:.2f}; its vertex program {:.2f}, of it "
+                "its lighting made {:.2f}, the chunk's lights {:.2f}, the device's lights {:.2f}, fog {:.2f}); its draw {:.2f} (the links on it {:.2f}; its vertex program {:.2f}, of it "
                 "the links on it (TerrainLightsVertex's) {:.2f}; the device's draw {:.2f}, of it the links {:.2f}, its constants' flush "
                 "{:.2f}, its render states {:.2f}); the rest of the pass {:.2f} (TerrainStats; the measure's links on every frame)",
                 m.frames, static_cast<double>(m.ticks[kPass]) * usPerTick / 1000.0 / m.frames, chunks / m.frames,
                 static_cast<double>(m.ticks[kPass]) * usPerTick / chunks, us(kSetupOuter), us(kSetupOuter) - us(kSetupInner), us(kLayers),
-                us(kBuild), us(kSceneOuter), us(kSceneOuter) - us(kSceneInner), us(kChunkLights), us(kGxLights), us(kGxFog), us(kDrawOuter),
+                us(kBuild), us(kChunkLights), us(kGxLights), us(kGxFog), us(kDrawOuter),
                 us(kDrawOuter) - us(kDrawInner), us(kVsOuter), us(kVsOuter) - us(kVsInner), us(kDevOuter), us(kDevOuter) - us(kDevInner),
                 us(kFlushPart), us(kRsPart),
                 static_cast<double>(m.ticks[kPass]) * usPerTick / chunks - us(kSetupOuter) - us(kDrawOuter));
@@ -182,8 +178,6 @@ namespace wxl_modern_adt::draw::terrainstats
              g_setupInner.Attach("CMapRenderChunk::RenderSetup (terrain stats, inner)", kRenderSetup, &SetupInner, kInner);
         ok = ok && g_layers.Attach("CMapRenderChunk::AllocLayerTextures (terrain stats)", kAllocLayerTextures, &Layers, kInner);
         ok = ok && g_build.Attach("Liquid::BuildCM2Lighting (terrain stats)", kBuildLighting, &Build, kInner);
-        ok = ok && g_sceneOuter.Attach("CM2Scene::SelectLights (terrain stats)", kSceneSelectLights, &SceneOuter, kOuter) &&
-             g_sceneInner.Attach("CM2Scene::SelectLights (terrain stats, inner)", kSceneSelectLights, &SceneInner, kInner);
         ok = ok && g_chunkLights.Attach("CMapRenderChunk::SelectLights (terrain stats)", kChunkSelectLights, &ChunkLights, kInner);
         ok = ok && g_gxLights.Attach("CM2Lighting::SetupGxLights (terrain stats)", kSetupGxLights, &GxLights, kInner);
         ok = ok && g_gxFog.Attach("CM2Lighting::SetupGxFog (terrain stats)", kSetupGxFog, &GxFog, kInner);

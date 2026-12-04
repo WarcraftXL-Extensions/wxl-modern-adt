@@ -15,10 +15,10 @@
 
 #include <d3d9.h>
 
-class GxNative;
-
 #include <cstdint>
 #include <string>
+
+namespace wxl { class GxNative; }
 
 namespace wxl_modern_adt::fog::wall
 {
@@ -58,7 +58,7 @@ namespace wxl_modern_adt::fog::wall
     /// What such a frame gives the wall.
     struct NativeFrame
     {
-        const GxNative* gx = nullptr;
+        const wxl::GxNative* gx = nullptr;
         float depthRange[4] = {};                 ///< the world's projection, SceneApi.h's terms
         float lens[2] = {};
         float window[4] = {0.0f, 0.0f, 1.0f, 1.0f};

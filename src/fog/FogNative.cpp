@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The retail fog as a native pass (wxl.gxnative; see RetailFog.hpp for the moment and the order): a renderer that draws the GX
 // stream itself has no IDirect3DDevice9 and no wxl.scene depth; the height fog is asked of it as the program
-// "wxl-modern-adt/fog" (shaders/native/fog.hlsl, fog.spv beside the DLL), with the window's depth (WXL_GXNATIVE_READS_DEPTH), at
+// "wxl-modern-adt/fog" (shaders/native/fog.hlsl, fog.spv beside the DLL), with the window's depth (WXL_GX_NATIVE_READS_DEPTH), at
 // the same moment as the Direct3D 9 pass. The client's fog is taken off the opaque world and given back after the pass the same
 // way (its rows and DNInfo live in the client's memory and reach the renderer through the stream).
 
@@ -31,7 +31,7 @@ namespace wxl_modern_adt::fog
     namespace
     {
         bool g_nativeTold = false;
-        uint32_t g_nativeRefused = 0;   // the last refusal told (WXL_GXNATIVE_*), 0 none
+        uint32_t g_nativeRefused = 0;   // the last refusal told (WXL_GX_NATIVE_*), 0 none
         uint32_t g_nativeRefusals = 0;
         bool g_worldDepthTold = false;
     }
@@ -46,10 +46,10 @@ namespace wxl_modern_adt::fog
         NativeProjection g_worldProjection;
         uint32_t g_worldProjectionFrame = ~0u;
 
-        const GxNative* NativeNow()
+        const wxl::GxNative* NativeNow()
         {
-            static const wxl::Service<GxNative> native;
-            const GxNative* gx = native.Get();
+            static const wxl::Service<wxl::GxNative> native;
+            const wxl::GxNative* gx = native.Get();
             return gx && gx->Available() ? gx : nullptr;
         }
 
@@ -103,7 +103,7 @@ namespace wxl_modern_adt::fog
                 return p;
             const float deviceMin = p.zMin, deviceMax = p.zMax;
             const char* how = "";
-            const GxNative* gx = NativeNow();
+            const wxl::GxNative* gx = NativeNow();
             WXL_GxNativeScene scene;
             std::memset(&scene, 0, sizeof scene);
             float zMin = 0.0f, zMax = 0.0f, uv[4] = {};
@@ -165,7 +165,7 @@ namespace wxl_modern_adt::fog
                 return;
             g_drawn = true;
             GiveFogBack();
-            const GxNative* gx = NativeNow();
+            const wxl::GxNative* gx = NativeNow();
             if (!gx) {
                 Tell(kGpu, "the native pass is no longer available this frame (wxl.gxnative Available() 0): the opaque world unfogged");
                 return;
@@ -235,10 +235,10 @@ namespace wxl_modern_adt::fog
             px.sky[3] = closed ? 3.0f : 0.4226f;   // sin 25 degrees
 
             const FogParams params = MakeFogParams(record, px);
-            WXL_GxNativePass pass = GxNative::Make(kNativeProgram, &params, sizeof params);
-            pass.flags = WXL_GXNATIVE_READS_DEPTH | WXL_GXNATIVE_BLEND;
+            WXL_GxNativePass pass = wxl::GxNative::Make(kNativeProgram, &params, sizeof params);
+            pass.flags = WXL_GX_NATIVE_READS_DEPTH | WXL_GX_NATIVE_BLEND;
             const uint32_t result = gx->Pass(pass);
-            if (result != WXL_GXNATIVE_OK) {
+            if (result != WXL_GX_NATIVE_OK) {
                 ++g_nativeTally.refused;
                 ++g_nativeRefusals;
                 if (result != g_nativeRefused) {

@@ -3,8 +3,7 @@
 
 #include "ao/NativeAo.hpp"
 
-#include "api/GxNative.hpp"
-
+#include "wxl/GxNative.hpp"
 #include "wxl/Log.hpp"
 
 #include <algorithm>
@@ -19,17 +18,17 @@ namespace wxl_modern_adt::ao
         float g_strength = 0.98f;
         float g_radius = 1.40f;
         bool g_firstTold = false;
-        uint32_t g_lastRefusal = WXL_GXNATIVE_OK;
+        uint32_t g_lastRefusal = WXL_GX_NATIVE_OK;
 
         uint32_t Ceil8(uint32_t n) { return (n + 7u) / 8u; }
 
         WXL_GxNativeInput VolumeInput(uint32_t number, uint32_t format, uint32_t w, uint32_t h)
         {
             WXL_GxNativeInput in{};
-            in.kind = WXL_GXNATIVE_INPUT_VOLUME;
-            in.sampler = WXL_GXNATIVE_SAMPLER_STORAGE;
-            in.texture = WXL_GXNATIVE_VOLUME(number, format);
-            in.reserved = WXL_GXNATIVE_VOLUME_SIZE(w, h, 1u);
+            in.kind = WXL_GX_NATIVE_INPUT_VOLUME;
+            in.sampler = WXL_GX_NATIVE_SAMPLER_STORAGE;
+            in.texture = WXL_GX_NATIVE_VOLUME(number, format);
+            in.reserved = WXL_GX_NATIVE_VOLUME_SIZE(w, h, 1u);
             return in;
         }
     }
@@ -48,7 +47,7 @@ namespace wxl_modern_adt::ao
 
     bool Enabled() { return g_on && g_strength > 0.001f; }
 
-    void Draw(const GxNative& gx, uint32_t width, uint32_t height, float shadowOpacity)
+    void Draw(const wxl::GxNative& gx, uint32_t width, uint32_t height, float shadowOpacity)
     {
         if (!Enabled() || !gx.Available() || gx.ApiVersion() < 3)
             return;
@@ -70,9 +69,9 @@ namespace wxl_modern_adt::ao
         };
 
         // Pass 1: half-res depth prefilter + best-edge view-space normal reconstruction.
-        WXL_GxNativeInput preIn[1] = {VolumeInput(kVolumeDepth, WXL_GXNATIVE_VOLUME_RGBA16F, halfW, halfH)};
-        WXL_GxNativePass pre = GxNative::Make(kProgramPrefilter, rows, sizeof rows);
-        pre.flags = WXL_GXNATIVE_COMPUTE | WXL_GXNATIVE_READS_DEPTH;
+        WXL_GxNativeInput preIn[1] = {VolumeInput(kVolumeDepth, WXL_GX_NATIVE_VOLUME_RGBA16F, halfW, halfH)};
+        WXL_GxNativePass pre = wxl::GxNative::Make(kProgramPrefilter, rows, sizeof rows);
+        pre.flags = WXL_GX_NATIVE_COMPUTE | WXL_GX_NATIVE_READS_DEPTH;
         pre.rect[0] = static_cast<int32_t>(Ceil8(halfW));
         pre.rect[1] = static_cast<int32_t>(Ceil8(halfH));
         pre.rect[2] = 1;
@@ -80,7 +79,7 @@ namespace wxl_modern_adt::ao
         pre.inputCount = 1;
 
         uint32_t res = gx.Pass(pre);
-        if (res != WXL_GXNATIVE_OK) {
+        if (res != WXL_GX_NATIVE_OK) {
             if (res != g_lastRefusal) {
                 g_lastRefusal = res;
                 wxl::Log::Warn("ambient occlusion (native): {} refused ({}): {}", kProgramPrefilter, res, gx.LastError());
@@ -90,11 +89,11 @@ namespace wxl_modern_adt::ao
 
         // Pass 2: half-res Ground-Truth Horizon-Based Ambient Occlusion (GTAO).
         WXL_GxNativeInput gtaoIn[2] = {
-            VolumeInput(kVolumeDepth, WXL_GXNATIVE_VOLUME_RGBA16F, halfW, halfH),
-            VolumeInput(kVolumeRaw, WXL_GXNATIVE_VOLUME_RG16F, halfW, halfH),
+            VolumeInput(kVolumeDepth, WXL_GX_NATIVE_VOLUME_RGBA16F, halfW, halfH),
+            VolumeInput(kVolumeRaw, WXL_GX_NATIVE_VOLUME_RG16F, halfW, halfH),
         };
-        WXL_GxNativePass gtao = GxNative::Make(kProgramGtao, rows, sizeof rows);
-        gtao.flags = WXL_GXNATIVE_COMPUTE;
+        WXL_GxNativePass gtao = wxl::GxNative::Make(kProgramGtao, rows, sizeof rows);
+        gtao.flags = WXL_GX_NATIVE_COMPUTE;
         gtao.rect[0] = static_cast<int32_t>(Ceil8(halfW));
         gtao.rect[1] = static_cast<int32_t>(Ceil8(halfH));
         gtao.rect[2] = 1;
@@ -102,7 +101,7 @@ namespace wxl_modern_adt::ao
         gtao.inputCount = 2;
 
         res = gx.Pass(gtao);
-        if (res != WXL_GXNATIVE_OK) {
+        if (res != WXL_GX_NATIVE_OK) {
             if (res != g_lastRefusal) {
                 g_lastRefusal = res;
                 wxl::Log::Warn("ambient occlusion (native): {} refused ({}): {}", kProgramGtao, res, gx.LastError());
@@ -111,14 +110,14 @@ namespace wxl_modern_adt::ao
         }
 
         // Pass 3: full-res joint-bilateral depth-aware denoise + multi-bounce composite over opaque scene.
-        WXL_GxNativeInput applyIn[1] = {VolumeInput(kVolumeRaw, WXL_GXNATIVE_VOLUME_RG16F, halfW, halfH)};
-        WXL_GxNativePass apply = GxNative::Make(kProgramApply, rows, sizeof rows);
-        apply.flags = WXL_GXNATIVE_READS_SCENE | WXL_GXNATIVE_READS_DEPTH;
+        WXL_GxNativeInput applyIn[1] = {VolumeInput(kVolumeRaw, WXL_GX_NATIVE_VOLUME_RG16F, halfW, halfH)};
+        WXL_GxNativePass apply = wxl::GxNative::Make(kProgramApply, rows, sizeof rows);
+        apply.flags = WXL_GX_NATIVE_READS_SCENE | WXL_GX_NATIVE_READS_DEPTH;
         apply.inputs = applyIn;
         apply.inputCount = 1;
 
         res = gx.Pass(apply);
-        if (res != WXL_GXNATIVE_OK) {
+        if (res != WXL_GX_NATIVE_OK) {
             if (res != g_lastRefusal) {
                 g_lastRefusal = res;
                 wxl::Log::Warn("ambient occlusion (native): {} refused ({}): {}", kProgramApply, res, gx.LastError());

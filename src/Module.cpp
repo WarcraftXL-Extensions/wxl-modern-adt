@@ -4,8 +4,10 @@
 #include "ModernAdt.hpp"
 #include "DeviceRelease.hpp"
 #include "draw/DiagnosticsSettings.settings.hpp"
+#include "draw/TerrainLights.hpp"
 #include "far/FarSettings.settings.hpp"
 #include "fog/FogSettings.settings.hpp"
+#include "fog/SharedLights.hpp"
 #include "format/Tables.hpp"
 #include "grade/GradePass.hpp"
 #include "native/Install.hpp"
@@ -21,8 +23,6 @@
 #include "fog/SunShafts.hpp"
 #include "sound/play/SoundEmitters.hpp"
 #include "effects/WaterEffects.hpp"
-#include "maplight/MapLightSettings.settings.hpp"
-#include "maplight/play/MapLightScene.hpp"
 #include "wxl/offsets/Liquid.hpp"
 
 using namespace wxl;
@@ -36,10 +36,8 @@ class ModernAdt : public Extension
     Settings<ModernAdtSoundSettings> m_sound;
     Settings<ModernAdtPostSettings> m_post;
     Settings<ModernAdtDiagnosticsSettings> m_diagnostics;
-    Settings<ModernAdtMapLightSettings> m_mapLight;
     Listener m_follow;
     Listener m_gradeFollow;
-    Listener m_mapLightsFollow;
 
     void OnStart() override
     {
@@ -50,7 +48,6 @@ class ModernAdt : public Extension
         m_sound.Start();
         m_post.Start();
         m_diagnostics.Start();
-        m_mapLight.Start();
         size_t handlers = 0;
         wxl_modern_adt::format::EachHandler([&](const wxl_modern_adt::format::Handler&) { ++handlers; });
         Log::Info("terrain readers: {} chunk handlers", handlers);
@@ -65,26 +62,15 @@ class ModernAdt : public Extension
         m_follow = On(m_native.Changed(), [this](const auto&) { Follow(); });
         Grade();
         m_gradeFollow = On(m_native.Changed(), [this](const auto&) { Grade(); });
+        // The terrain's vertex program with the scene's map lights (wxl.maplight).
         if (m_native.Values().Enabled)
-            wxl_modern_adt::maplight::Install();
-        MapLights();
-        m_mapLightsFollow = On(m_native.Changed(), [this](const auto&) { MapLights(); });
+            wxl_modern_adt::draw::terrainlights::Install();
     }
-
-    void OnStop() override { wxl_modern_adt::maplight::Stop(); }
 
     /// The replaced functions' and the passes' settings, followed live.
     void Follow()
     {
         wxl_modern_adt::FollowSettings(m_native.Values(), m_fog.Values(), m_water.Values(), m_post.Values(), m_diagnostics.Values());
-    }
-
-    /// The retail map lights follow their settings live.
-    void MapLights()
-    {
-        const ModernAdtMapLightSettings& s = m_mapLight.Values();
-        wxl_modern_adt::maplight::Configure({m_native.Values().Enabled, s.MapLightFlicker, s.MapLightProbe, s.MapLightTerrainSkipChoice,
-                                             s.MapLightCost, s.MapLightChoiceKeep, s.MapLightTerrainKeep});
     }
 
     /// The colour grading pass follows its settings live.
@@ -98,11 +84,11 @@ class ModernAdt : public Extension
     // The retail water: the device of the world pass, and the scene's colour copied before each liquid pass.
     // The retail fog: the opaque world drawn without the client's fog, then the height fog and the fog volumes at the second
     // liquid pass, before the water copies the scene (so the water refracts them).
-    // The retail map lights: a new map's made, those around the camera linked, their colours written.
+    // The scene's map lights (wxl.maplight) near the camera are uploaded to the renderer's passes once a frame.
     void OnWorldRender(void* device) override
     {
-        wxl_modern_adt::maplight::Update();
-        wxl_modern_adt::maplight::UploadSharedLights();
+        if (m_native.Values().Enabled)
+            wxl_modern_adt::fog::UploadSharedLights();
         wxl_modern_adt::draw::terrainstats::NewFrame();
         wxl_modern_adt::fog::WorldRender(device);
         wxl_modern_adt::water::WorldRender(device);
@@ -133,7 +119,7 @@ class ModernAdt : public Extension
         wxl_modern_adt::native::SplitSummary();
         wxl_modern_adt::sound::Summary();
         wxl_modern_adt::effects::Summary();
-        wxl_modern_adt::maplight::Leave();
+        wxl_modern_adt::fog::ForgetSharedLights();
     }
 };
 

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The newer client's volumetric fogs of a map (<map>_fogs.wdt) and its placed point lights (<map>_lgt.wdt), read as the
-// files hold them, and what the volumetric fog pass makes of them (no client code, no device: the tests link it).
+// The newer client's volumetric fogs of a map (<map>_fogs.wdt), read as the file holds them, and what the volumetric fog pass
+// makes of them (no client code, no device: the tests link it).
 //
-// Sourced: the chunk layouts ("_fogs": MVER, VFOG 0x68, VFEX 0x60, VFE2 0xB0; "_lgt": MVER 20, MPL3 0x38),
-// held over the whole corpus by format/extra/WdtFogsV2.cpp and WdtLgtV20.cpp. In VFOG: colour, position, rotation (a
+// Sourced: the chunk layouts ("_fogs": MVER, VFOG 0x68, VFEX 0x60, VFE2 0xB0), held over the whole corpus by
+// format/extra/WdtFogsV2.cpp. In VFOG: colour, position, rotation (a
 // quaternion), modelFileDataId (the volume's shape), fogLevel (filtered by the client's volumeFogLevel) and id are named in
 // the format description; intensity[3], radius[3], animationPeriods[4] and flags are not explained there. In VFEX only the
 // first word and VFOG_ID are named. The newer client fills a froxel volume from these on its compute shaders (volumefogcompute,
@@ -38,17 +38,6 @@ namespace wxl_modern_adt::fog
         uint32_t level = 0;         ///< VFOG +0x60, drawn when <= the client's volumeFogLevel
         bool hasExtra = false;
         float extra[16] = {};       ///< VFEX +0x04 (2706: three sizes, then ones)
-    };
-
-    /// One point light of the map (read by maplight::Parse, src/maplight/MapLights.hpp: MPL3 / MPL2).
-    struct PointLightDef
-    {
-        float position[3] = {};
-        float colour[3] = {};       ///< CImVector (B, G, R, A) / 255
-        float attenuationStart = 0.0f, attenuationEnd = 0.0f, intensity = 0.0f;
-        bool spot = false;          ///< a spot (MSLT, MapLightSpots): lit through its cone
-        float direction[3] = {};    ///< a spot's direction (maplight::SpotCone)
-        float cosInner = 0.0f, cosOuter = 0.0f;
     };
 
     /// The fogs of a _fogs.wdt (VFEX joined by VFOG_ID); false, with `why`, when the file is not one.

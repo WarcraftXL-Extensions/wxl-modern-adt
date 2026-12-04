@@ -5,13 +5,13 @@
 
 #pragma once
 
-#include "api/GxNative.hpp"
 #include "fog/FogDevice.hpp"
 #include "fog/FogStyleFile.hpp"
 #include "fog/RetailFogModel.hpp"
 #include "fog/VolumetricFog.hpp"
 #include "gen/Types.gen.hpp"
 
+#include "wxl/GxNative.hpp"
 #include "wxl/Hook.hpp"
 #include "wxl/Intercept.hpp"
 #include "wxl/Light.hpp"
@@ -246,7 +246,7 @@ namespace wxl_modern_adt::fog
         /// put the outer viewport back (0..1): a native pass written there reads the window's depth with the world's range.
         extern NativeProjection g_worldProjection;
         extern uint32_t g_worldProjectionFrame;
-        const GxNative* NativeNow();
+        const wxl::GxNative* NativeNow();
         NativeProjection ReadProjection();
         NativeProjection WorldDepthOf(NativeProjection p, const char* where);
         void PassNative(bool atLiquid);

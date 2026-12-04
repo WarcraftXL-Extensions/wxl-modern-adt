@@ -13,8 +13,8 @@ struct WXL_SETTINGS("ModernAdt") ModernAdtDiagnosticsSettings
     /// counts each minute the chunks streamed and their time. Off at start: nothing hooked, nothing measured.
     WXL_SETTING() bool TerrainStreamScratch = false;
     /// The log, once a minute ("terrain stats"), from one frame in eight: the processor time of the terrain's single pass,
-    /// a chunk's part by part (its setup: layers, lighting, the lights chosen with the map lights' links, the device's
-    /// lights and fog; its draw: the vertex program with TerrainLightsVertex, the device's draw, its constants and states).
+    /// a chunk's part by part (its setup: layers, lighting, the chunk's lights, the device's lights and fog; its draw: the
+    /// vertex program with TerrainLightsVertex, the device's draw, its constants and states).
     /// Nothing drawn changes; its links cost a little on every frame (estimated under 0.1 ms). Read at start. A diagnostic: off
     /// by default.
     WXL_SETTING() bool TerrainStats = false;

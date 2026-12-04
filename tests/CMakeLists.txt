@@ -29,7 +29,8 @@ find_package(wxl-db2-tables CONFIG)
 
 # The native functions beside Wow.exe's own (skipped without $WXL_WOW_EXE).
 file(GLOB WXL_MODERN_ADT_NATIVE CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/src/native/*.cpp" "${PROJECT_SOURCE_DIR}/src/bind/*.cpp"
-     "${PROJECT_SOURCE_DIR}/src/draw/*.cpp" "${PROJECT_SOURCE_DIR}/src/far/*.cpp")
+     "${PROJECT_SOURCE_DIR}/src/draw/*.cpp" "${PROJECT_SOURCE_DIR}/src/far/*.cpp"
+     "${PROJECT_SOURCE_DIR}/src/lights/*.cpp")
 list(FILTER WXL_MODERN_ADT_NATIVE EXCLUDE REGEX "/Install.cpp$")
 wxl_add_stock_test(wxl-modern-adt-native SOURCES NativeStockTest.cpp ${WXL_MODERN_ADT_NATIVE} LINK WarcraftXL::sdk)
 target_include_directories(wxl-modern-adt-native PRIVATE "${PROJECT_SOURCE_DIR}/src")
@@ -239,13 +240,10 @@ if(_wxl_sound_db2)
 endif()
 set_tests_properties(wxl-modern-adt-sound-emitters PROPERTIES ENVIRONMENT "WXL_SOUND_DB2=${WXL_SOUND_DB2};WXL_SOUND_MAP=${WXL_SOUND_MAP}")
 
-# The retail map lights: the _lgt.wdt reader and the client's point light terms on made-up records; with real files
-# (WXL_MAP_LIGHTS: _lgt.wdt paths, ';' between) each read whole and checked against its tiles.
-set(WXL_MAP_LIGHTS "$ENV{WXL_MAP_LIGHTS}" CACHE STRING "Retail _lgt.wdt files (';' between) for the map lights' test")
-string(REPLACE ";" "\\;" WXL_MAP_LIGHTS_LIST "${WXL_MAP_LIGHTS}")
-wxl_add_unit_test(wxl-modern-adt-map-lights SOURCES MapLightsTest.cpp MapLightsReaderTest.cpp MapLightsTermsTest.cpp
-                  MapLightsGridTest.cpp MapLightsKeptTest.cpp LINK wxl-modern-adt-maplight)
-set_tests_properties(wxl-modern-adt-map-lights PROPERTIES ENVIRONMENT "WXL_MAP_LIGHTS=${WXL_MAP_LIGHTS_LIST}")
+# The map lights of wxl.maplight packed for the renderer's shared lights (wxl.gxnative version 4): the 48-byte layout of a point
+# and of a spot light. The map lights themselves (the file reader, the choice, the service) are the scene extension's tests.
+wxl_add_unit_test(wxl-modern-adt-shared-lights SOURCES SharedLightsTest.cpp ${PROJECT_SOURCE_DIR}/src/fog/NativeLight.cpp
+                  INCLUDE ${PROJECT_SOURCE_DIR}/src)
 
 # The retail water's own Direct3D 9 calls on a real hardware device (skipped, code 77, without one): the scene's copy and
 # samplers, given back as the client's cache holds them, the device's Reset and Present vtable entries left in place.
@@ -290,9 +288,9 @@ wxl_add_unit_test(wxl-modern-adt-fog-wall SOURCES FogWallTest.cpp ${PROJECT_SOUR
 wxl_add_unit_test(wxl-modern-adt-volumetric-fog SOURCES VolumetricFogTest.cpp ${PROJECT_SOURCE_DIR}/src/fog/VolumetricFog.cpp
                   ${PROJECT_SOURCE_DIR}/src/fog/FogWallShape.cpp ${PROJECT_SOURCE_DIR}/src/fog/VolumeFogData.cpp
                   INCLUDE ${PROJECT_SOURCE_DIR}/src)
-# The volumetric fogs' data: _fogs.wdt and _lgt.wdt read from made-up files and, with WXL_FOGS_DIR (a world/maps/2706 folder),
-# from map 2706's own; the boxes, rays, fades, noise and the lamps' grid (the surfaces' curve, src/maplight).
-set(WXL_FOGS_DIR "$ENV{WXL_FOGS_DIR}" CACHE PATH "A world/maps/2706 folder holding 2706_fogs.wdt and 2706_lgt.wdt")
+# The volumetric fogs' data: _fogs.wdt read from a made-up file and, with WXL_FOGS_DIR (a world/maps/2706 folder), from map
+# 2706's own; the boxes, rays, fades, noise and the lamps' grid summed from made-up wxl.maplight lamps (the surfaces' curve).
+set(WXL_FOGS_DIR "$ENV{WXL_FOGS_DIR}" CACHE PATH "A world/maps/2706 folder holding 2706_fogs.wdt")
 wxl_add_unit_test(wxl-modern-adt-volume-fog SOURCES VolumeFogTest.cpp ${PROJECT_SOURCE_DIR}/src/fog/VolumeFogData.cpp ${PROJECT_SOURCE_DIR}/src/fog/RetailFogModel.cpp
-                  ${PROJECT_SOURCE_DIR}/src/fog/VolumeLightGrid.cpp INCLUDE ${PROJECT_SOURCE_DIR}/src LINK wxl-modern-adt-maplight)
+                  ${PROJECT_SOURCE_DIR}/src/fog/VolumeLightGrid.cpp INCLUDE ${PROJECT_SOURCE_DIR}/src)
 set_tests_properties(wxl-modern-adt-volume-fog PROPERTIES ENVIRONMENT "WXL_FOGS_DIR=${WXL_FOGS_DIR}")

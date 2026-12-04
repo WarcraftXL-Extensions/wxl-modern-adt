@@ -8,11 +8,11 @@
 #include "fog/FogStyles.hpp"
 #include "fog/FogWallShape.hpp"
 #include "fog/FogWallState.hpp"
+#include "fog/SharedLights.hpp"
 #include "fog/VolumetricFog.hpp"
-#include "maplight/play/MapLightScene.hpp"
+#include "lights/MapLightUse.hpp"
 
-#include "api/GxNative.hpp"
-
+#include "wxl/GxNative.hpp"
 #include "wxl/Log.hpp"
 
 #include <windows.h>
@@ -55,17 +55,23 @@ namespace wxl_modern_adt::fog::wall
         int32_t g_sourcesToldMap = -1;
         uint32_t g_lastRefusal = 0;
 
+        lights::MapLightUse& MapLights()
+        {
+            static lights::MapLightUse use("the fog wall's lamps");
+            return use;
+        }
+
         /// The volumetric fog's passes written now through `gx` (fog/VolumetricFog.hpp Describe): each one's result in `results` and the first refusal's reason in
         /// `why`; a pass not written leaves the ones after it out (they read what it writes). True when all were written.
-        bool WritePasses(const GxNative& gx, const volumetric::Params& params, const volumetric::Grid& grid, bool odd, uint32_t (&results)[4],
+        bool WritePasses(const wxl::GxNative& gx, const volumetric::Params& params, const volumetric::Grid& grid, bool odd, uint32_t (&results)[4],
                          std::string& why)
         {
             volumetric::Pass passes[4];
             const uint32_t count = volumetric::Describe(grid, odd, passes);
             for (uint32_t& r : results)
-                r = WXL_GXNATIVE_INVALID;
+                r = WXL_GX_NATIVE_INVALID;
             why.clear();
-            volumetric::Params integrateParams;  // vfog_integrate's block with nearest _lgt.wdt lamps packed at rows 43..
+            volumetric::Params integrateParams;  // vfog_integrate's block with the nearest map lamps packed at rows 43..
             for (uint32_t i = 0; i < count; ++i) {
                 const void* bytes = passes[i].params ? static_cast<const void*>(params.rows) : nullptr;
                 uint32_t size = passes[i].params ? params.Bytes() : 0u;
@@ -75,7 +81,7 @@ namespace wxl_modern_adt::fog::wall
                 const bool integrate = std::strcmp(passes[i].name, volumetric::kPrograms[2]) == 0;
                 uint32_t passFlags = passes[i].flags;
                 if (integrate) {
-                    const bool sharedLights = (gx.ApiVersion() >= 4) && maplight::SharedLightsActive(gx);
+                    const bool sharedLights = (gx.ApiVersion() >= 4) && SharedLightsActive(gx);
                     if (sharedLights) {
                         // Version 4: read shared per-frame lights from NativeFrame::lights BDA; send only the 43 fixed rows (688 B).
                         std::memcpy(integrateParams.rows, params.rows, volumetric::kFixedRows * sizeof(params.rows[0]));
@@ -83,17 +89,21 @@ namespace wxl_modern_adt::fog::wall
                         integrateParams.count = volumetric::kFixedRows;
                         bytes = integrateParams.rows;
                         size = integrateParams.Bytes();
-                        passFlags |= WXL_GXNATIVE_READS_LIGHTS;
+                        passFlags |= WXL_GX_NATIVE_READS_LIGHTS;
                     } else {
-                        // Legacy v2/v3 fallback: pack up to 52 nearest active _lgt.wdt map lights (points + spots) into params.
+                        // Version 2 and 3 renderers: the scene's nearest map lights (points and spots) within 210 yards of the
+                        // camera, up to 52, packed into the block; world positions (origin 0).
                         constexpr uint32_t kMaxFroxelLamps = (volumetric::kMaxRows - volumetric::kFixedRows) / 4u;
-                        maplight::WorldLampRows lamps[kMaxFroxelLamps];
-                        const uint32_t lampCount = maplight::NearestWorldLamps(params.rows[20], 210.0f, lamps, kMaxFroxelLamps);
+                        const float camera[3] = {params.rows[20][0], params.rows[20][1], params.rows[20][2]};
+                        const float origin[3] = {0.0f, 0.0f, 0.0f};
+                        const wxl::MapLight* map = MapLights().Get();
+                        WXL_MapLightRows lamps[kMaxFroxelLamps];
+                        const uint32_t lampCount = map ? map->Near(camera, 210.0f, origin, lamps, kMaxFroxelLamps) : 0u;
                         if (lampCount > 0u) {
                             std::memcpy(integrateParams.rows, params.rows, volumetric::kFixedRows * sizeof(params.rows[0]));
                             integrateParams.rows[40][3] = static_cast<float>(lampCount);
                             for (uint32_t k = 0; k < lampCount; ++k) {
-                                std::memcpy(integrateParams.rows[volumetric::kFixedRows + k * 4u], lamps[k].rows, sizeof(lamps[k].rows));
+                                std::memcpy(integrateParams.rows[volumetric::kFixedRows + k * 4u], &lamps[k], sizeof(lamps[k]));
                             }
                             integrateParams.count = volumetric::kFixedRows + lampCount * 4u;
                             bytes = integrateParams.rows;
@@ -101,13 +111,13 @@ namespace wxl_modern_adt::fog::wall
                         }
                     }
                 }
-                WXL_GxNativePass pass = GxNative::Make(passes[i].name, bytes, size);
+                WXL_GxNativePass pass = wxl::GxNative::Make(passes[i].name, bytes, size);
                 pass.flags = passFlags;
                 std::memcpy(pass.rect, passes[i].rect, sizeof pass.rect);
                 pass.inputCount = inputCount;
                 pass.inputs = inputs;
                 results[i] = gx.Pass(pass);
-                if (results[i] != WXL_GXNATIVE_OK) {
+                if (results[i] != WXL_GX_NATIVE_OK) {
                     const char* e = gx.LastError();
                     why = std::string(passes[i].name) + ": " + (e && *e ? e : "no reason given");
                     return false;
@@ -278,7 +288,7 @@ namespace wxl_modern_adt::fog::wall
             t.why = why;
             uint32_t code = 0;
             for (uint32_t r : results)
-                code = code ? code : (r != WXL_GXNATIVE_OK ? r : 0u);
+                code = code ? code : (r != WXL_GX_NATIVE_OK ? r : 0u);
             if (code != g_lastRefusal) {
                 g_lastRefusal = code;
                 wxl::Log::Warn("fog wall (native): the volumetric fog not written ({}: {}): no wall nor other source this frame", code, why);

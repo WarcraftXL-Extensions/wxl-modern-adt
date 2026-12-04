@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The map's point lights summed into the volumetric fog's grid (see VolumeLightGrid.hpp).
+// The map's lamps summed into the volumetric fog's grid (see VolumeLightGrid.hpp).
 
 #include "fog/VolumeLightGrid.hpp"
-
-#include "maplight/MapLights.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <span>
 
 namespace wxl_modern_adt::fog
 {
@@ -17,14 +16,32 @@ namespace wxl_modern_adt::fog
         constexpr int32_t kDims[3] = {static_cast<int32_t>(G::kX), static_cast<int32_t>(G::kY), static_cast<int32_t>(G::kZ)};
         constexpr size_t kCells = static_cast<size_t>(G::kX) * G::kY * G::kZ;
 
-        /// LampLevel with the lamp's terms made once (Attenuate, LampMinRadius): the same operations, in the same order.
-        float LevelAt(const maplight::Attenuation& a, float r, float end, float distance)
+        /// LampLevel with the lamp's least radius made once (LampMinRadius): the same operations, in the same order.
+        float LevelAt(const WXL_MapLightLamp& lamp, float r, float end, float distance)
         {
             if (distance >= end)
                 return 0.0f;
-            const float level = 1.0f / (a.constant + a.quadratic * (distance * distance + r * r));
+            const float seen2 = distance * distance + r * r;
+            float denominator = lamp.constant + lamp.quadratic * seen2;
+            if (lamp.linear != 0.0f)
+                denominator += lamp.linear * std::sqrt(seen2);
+            const float level = 1.0f / denominator;
             const float x = std::clamp((distance - 0.75f * end) / (0.25f * end), 0.0f, 1.0f);
             return level * (1.0f - x * x * (3.0f - 2.0f * x));
+        }
+
+        /// What a spot's cone lets through towards a point: smoothstep from the outer cosine to the inner one of the cosine of the
+        /// angle between its direction and the way to the point (dx, dy, dz: the point less the light).
+        float ConeFactor(const WXL_MapLightLamp& lamp, float dx, float dy, float dz)
+        {
+            const float length = std::sqrt(dx * dx + dy * dy + dz * dz);
+            if (!(length > 0.0f))
+                return 1.0f;
+            const float c = (dx * lamp.direction[0] + dy * lamp.direction[1] + dz * lamp.direction[2]) / length;
+            if (!(lamp.cosInner > lamp.cosOuter))
+                return c >= lamp.cosInner ? 1.0f : 0.0f;
+            const float t = std::clamp((c - lamp.cosOuter) / (lamp.cosInner - lamp.cosOuter), 0.0f, 1.0f);
+            return t * t * (3.0f - 2.0f * t);
         }
 
         /// A box of the grid's cells, both ends in.
@@ -35,13 +52,13 @@ namespace wxl_modern_adt::fog
 
         /// Every lamp's level added to the cells of `regions` (disjoint), lamp by lamp in the list's order, so a cell's sum
         /// is made in the order a whole build makes it; the lamps reaching the grid (any of its cells) counted.
-        uint32_t Accumulate(const std::vector<PointLightDef>& lights, float softness, const float (&origin)[3], float* sum,
+        uint32_t Accumulate(std::span<const WXL_MapLightLamp> lamps, float softness, const float (&origin)[3], float* sum,
                             const Region* regions, int count)
         {
             uint32_t reaching = 0;
-            for (const PointLightDef& l : lights) {
-                const float end = l.attenuationEnd;
-                if (!(end > 0.0f) || !(l.intensity > 0.0f) || !std::isfinite(end))
+            for (const WXL_MapLightLamp& l : lamps) {
+                const float end = l.end;
+                if (!(end > 0.0f) || !std::isfinite(end))
                     continue;
                 int32_t lo[3], hi[3];
                 bool inside = true;
@@ -53,13 +70,10 @@ namespace wxl_modern_adt::fog
                 if (!inside)
                     continue;
                 ++reaching;
-                const float colour[3] = {l.colour[0] * l.intensity, l.colour[1] * l.intensity, l.colour[2] * l.intensity};
-                const maplight::Attenuation terms = maplight::Attenuate(l.attenuationStart, end);
+                const float* colour = l.colour;
                 const float r = LampMinRadius(end, softness);
                 const float end2 = end * end;
-                maplight::Cone cone;
-                cone.direction = {l.direction[0], l.direction[1], l.direction[2]};
-                cone.cosInner = l.cosInner, cone.cosOuter = l.cosOuter;
+                const bool spot = (l.flags & WXL_MAP_LIGHT_LAMP_SPOT) != 0;
                 for (int k = 0; k < count; ++k) {
                     const Region& g = regions[k];
                     int32_t b[3], t[3];
@@ -82,9 +96,9 @@ namespace wxl_modern_adt::fog
                                 // Past the reach the level is 0 (LampLevel's distance >= end, the window's end): no sqrt.
                                 if (d2 >= end2)
                                     continue;
-                                float level = LevelAt(terms, r, end, std::sqrt(d2));
-                                if (level > 0.0f && l.spot)
-                                    level *= maplight::ConeFactor(cone, {dx, dy, dz}); // dx: the cell less the light
+                                float level = LevelAt(l, r, end, std::sqrt(d2));
+                                if (level > 0.0f && spot)
+                                    level *= ConeFactor(l, dx, dy, dz); // dx: the cell less the light
                                 if (level <= 0.0f)
                                     continue;
                                 s[0] += colour[0] * level, s[1] += colour[1] * level, s[2] += colour[2] * level;
@@ -125,23 +139,48 @@ namespace wxl_modern_adt::fog
         return kLampMinRadius + std::clamp(softness, 0.0f, 1.0f) * 0.5f * std::max(end, 0.0f);
     }
 
-    float LampLevel(const PointLightDef& light, float distance, float softness)
+    float LampLevel(const WXL_MapLightLamp& light, float distance, float softness)
     {
-        const float end = light.attenuationEnd;
+        const float end = light.end;
         if (!(end > 0.0f))
             return 0.0f;
-        return LevelAt(maplight::Attenuate(light.attenuationStart, end), LampMinRadius(end, softness), end, distance);
+        return LevelAt(light, LampMinRadius(end, softness), end, distance);
     }
 
-    bool BuildLightGrid(const std::vector<PointLightDef>& lights, uint32_t source, const float (&camera)[3], float softness, LightGrid& grid,
-                        bool shift)
+    namespace
+    {
+        void CameraCell(const float (&camera)[3], int32_t (&cell)[3])
+        {
+            for (int a = 0; a < 3; ++a)
+                cell[a] = static_cast<int32_t>(std::floor(camera[a] / G::kCell));
+        }
+    }
+
+    bool LightGridStale(const LightGrid& grid, const float (&camera)[3], float softness, uint32_t source)
     {
         int32_t cell[3];
-        for (int a = 0; a < 3; ++a)
-            cell[a] = static_cast<int32_t>(std::floor(camera[a] / G::kCell));
-        if (cell[0] == grid.cell[0] && cell[1] == grid.cell[1] && cell[2] == grid.cell[2] && softness == grid.softness &&
-            source == grid.source && !grid.texels.empty())
+        CameraCell(camera, cell);
+        return !(cell[0] == grid.cell[0] && cell[1] == grid.cell[1] && cell[2] == grid.cell[2] && softness == grid.softness &&
+                 source == grid.source && !grid.texels.empty());
+    }
+
+    void LightGridBox(const float (&camera)[3], float (&box)[6])
+    {
+        int32_t cell[3];
+        CameraCell(camera, cell);
+        for (int a = 0; a < 3; ++a) {
+            box[a] = static_cast<float>(cell[a] - kDims[a] / 2) * G::kCell;
+            box[3 + a] = box[a] + static_cast<float>(kDims[a]) * G::kCell;
+        }
+    }
+
+    bool BuildLightGrid(std::span<const WXL_MapLightLamp> lamps, uint32_t source, const float (&camera)[3], float softness, LightGrid& grid,
+                        bool shift)
+    {
+        if (!LightGridStale(grid, camera, softness, source))
             return false;
+        int32_t cell[3];
+        CameraCell(camera, cell);
 
         // The move in cells; a shifted build when the grids share cells and nothing else changed.
         int32_t d[3] = {};
@@ -163,7 +202,7 @@ namespace wxl_modern_adt::fog
         if (!shifted) {
             grid.sums.assign(kCells * 3, 0.0f);
             const Region all{{0, 0, 0}, {kDims[0] - 1, kDims[1] - 1, kDims[2] - 1}};
-            grid.lights = Accumulate(lights, softness, grid.origin, grid.sums.data(), &all, 1);
+            grid.lights = Accumulate(lamps, softness, grid.origin, grid.sums.data(), &all, 1);
             Pack(grid, &all, 1);
         } else {
             // A new cell i was the old cell i + d: the cells both share, [kept.lo, kept.hi] on each axis, are copied.
@@ -200,7 +239,7 @@ namespace wxl_modern_adt::fog
                 s.hi[a] = d[a] > 0 ? kDims[a] - 1 : -d[a] - 1;
                 slabs[count++] = s;
             }
-            grid.lights = Accumulate(lights, softness, grid.origin, grid.sums.data(), slabs, count);
+            grid.lights = Accumulate(lamps, softness, grid.origin, grid.sums.data(), slabs, count);
             Pack(grid, slabs, count);
         }
         ++grid.version;

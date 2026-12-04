@@ -12,7 +12,7 @@
 // c27.w) * c27 (alpha 1), or 0 without; a point light (camera-relative position by the rows c0-c2 alone)
 // colour * sat(L . n) / (c + l d + q d^2).
 //
-// Ours: the same, the map's lights from c50 on, four rows each as wxl.maplight gives them (api/MapLightApi.h: position
+// Ours: the same, the map's lights from c50 on, four rows each as wxl.maplight gives them (wxl/abi/MapLight.h: position
 // camera-relative and 4 / attenuationEnd, colour and a spot's inner cosine, c l q, a spot's direction and outer cosine,
 // zero for a point), their count in c49.x; each light also faded to 0 over the last quarter of its reach as the volumetric
 // fog fades it (fog/VolumeLightGrid.cpp LampLevel: 1 - smoothstep from 0.75 to 1 of attenuationEnd; a value chosen by the fog,

@@ -413,7 +413,7 @@ namespace wxl_modern_adt::fog
         }
         if (pass == 1) {
             if (g_inWorld && !UnderwaterLiquid()) {
-                if (const GxNative* gx = NativeNow(); gx && gx->ApiVersion() >= 3) {
+                if (const wxl::GxNative* gx = NativeNow(); gx && gx->ApiVersion() >= 3) {
                     const WXL_GxNativeFrame nf = gx->Frame();
                     const float shadowOp = g_frameStateFrame != ~0u ? g_frameState.shadowOpacity : 0.5f;
                     ao::Draw(*gx, nf.width, nf.height, shadowOp);

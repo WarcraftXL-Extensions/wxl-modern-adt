@@ -16,7 +16,7 @@
 // world axes (as RetailFog.hlsl); c20 (steps, 1 / steps, the farthest yards marched over the sky, the edge noise's share);
 // c21 the ambient colour and the phase's g; c22 the direct colour; c23 the way to the sun, w the debug view (0 none, 1 the
 // density in white, 2 the light's colours alone, 3 the lamps alone); c24 + 6 i, the volumes (below); c60 the lamps' grid's
-// corner minus the camera, w their scale (MapLightIntensity times the day; 0 none); c61 1 / the grid's extent, w what a
+// corner minus the camera, w their scale (the map lights' colour scale, the day; 0 none); c61 1 / the grid's extent, w what a
 // texel's 1 stands for; c76 (lamps in the grid, volumes, 0, the yards the top fades over). Samplers: 0 the depth (point),
 // 1 the noise, 2 the lamps' grid (linear, clamped).
 

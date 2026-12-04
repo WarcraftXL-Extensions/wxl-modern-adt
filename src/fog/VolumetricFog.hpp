@@ -12,9 +12,10 @@
 
 #pragma once
 
-#include "api/GxNativeApi.h"
 #include "fog/FogWallShape.hpp"
 #include "fog/RetailFogModel.hpp"
+
+#include "wxl/abi/GxNative.h"
 
 #include <cstdint>
 #include <string>
@@ -24,7 +25,7 @@ namespace wxl_modern_adt::fog::volumetric
 {
     /// The block's fixed rows (volumetric.hlsli VFOG_ROWS); the frontier's shapes follow, then the other sources' rows, up to kMaxRows in all (the 4 KiB of a pass's parameters).
     inline constexpr uint32_t kFixedRows = 43;
-    inline constexpr uint32_t kMaxRows = WXL_GXNATIVE_MAX_PARAM_BYTES / 16;
+    inline constexpr uint32_t kMaxRows = WXL_GX_NATIVE_MAX_PARAM_BYTES / 16;
 
     /// The froxels: a cell every kTilePixels of the world's viewport, at most kMaxX x kMaxY, kSlices slices from kNear to kFar
     /// yards (the wall's reach: fog/FogWallShape.hpp Params::reach). Every number is a chosen value.
@@ -36,7 +37,7 @@ namespace wxl_modern_adt::fog::volumetric
     /// The noise volume's side (vfog_noise.hlsl SIZE).
     inline constexpr uint32_t kNoiseSize = 64;
 
-    /// The volumes' numbers (WXL_GXNATIVE_VOLUME of the extension).
+    /// The volumes' numbers (WXL_GX_NATIVE_VOLUME of the extension).
     enum Volume : uint32_t { kNoise = 1, kMediaEven = 2, kMediaOdd = 3, kIntegrated = 4 };
 
     struct Grid

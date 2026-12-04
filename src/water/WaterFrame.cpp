@@ -6,15 +6,16 @@
 
 #include "water/WaterShared.hpp"
 
-#include "api/GxNative.hpp"
 #include "draw/OwnPrograms.hpp"
 #include "draw/PassClock.hpp"
 #include "draw/Programs.hpp"
 #include "fog/RetailFog.hpp"
-#include "maplight/play/MapLightScene.hpp"
+#include "fog/SharedLights.hpp"
+#include "lights/MapLightUse.hpp"
 #include "water/NativeWater.hpp"
 #include "water/WaterDevice.hpp"
 
+#include "wxl/GxNative.hpp"
 #include "wxl/Hook.hpp"
 #include "wxl/Light.hpp"
 #include "wxl/Log.hpp"
@@ -55,10 +56,16 @@ namespace wxl_modern_adt::water
         constexpr uintptr_t kDnInfo = off::DayNight::g_dnInfo;
         constexpr uintptr_t kLight0Dir = 0x170;
 
-        GxNative* NativeNow()
+        wxl::GxNative* NativeNow()
         {
-            static const wxl::Service<GxNative> native;
+            static const wxl::Service<wxl::GxNative> native;
             return native.Get();
+        }
+
+        lights::MapLightUse& MapLights()
+        {
+            static lights::MapLightUse use("the native water's lamps");
+            return use;
         }
 
         double QpcSeconds()
@@ -73,9 +80,9 @@ namespace wxl_modern_adt::water
             return static_cast<double>(now.QuadPart - start.QuadPart) / static_cast<double>(freq.QuadPart);
         }
 
-        uint32_t SubmitNativePass(GxNative& gx, const native::PassDesc& desc, const void* params, uint32_t paramBytes)
+        uint32_t SubmitNativePass(wxl::GxNative& gx, const native::PassDesc& desc, const void* params, uint32_t paramBytes)
         {
-            WXL_GxNativePass pass = GxNative::Make(desc.name, desc.hasParams ? params : nullptr, desc.hasParams ? paramBytes : 0u);
+            WXL_GxNativePass pass = wxl::GxNative::Make(desc.name, desc.hasParams ? params : nullptr, desc.hasParams ? paramBytes : 0u);
             pass.flags = desc.flags;
             std::memcpy(pass.rect, desc.rect, sizeof pass.rect);
             pass.inputCount = desc.inputCount;
@@ -185,7 +192,7 @@ namespace wxl_modern_adt::water
         g_nativeDepthOnly = false;
         if (!g_nativeDrawsThisFrame)
             return;
-        GxNative* gx = NativeNow();
+        wxl::GxNative* gx = NativeNow();
         if (!gx || !gx->Available() || gx->ApiVersion() < 3)
             return;
         if (g_nativeOceanCount)
@@ -194,18 +201,21 @@ namespace wxl_modern_adt::water
             g_nativeFrame.ocean.avgZ = 0.0f;
 
         g_nativeFrame.hasFogRecord = fog::LastFogRecord(g_nativeFrame.fogRecord);
-        const bool sharedLights = (gx->ApiVersion() >= 4) && maplight::SharedLightsActive(*gx);
+        const bool sharedLights = (gx->ApiVersion() >= 4) && fog::SharedLightsActive(*gx);
         if (sharedLights) {
             // Shared lights (v4): read point/spot lights from NativeFrame::lights BDA instead of duplicating up to 3,072 B in NPAS params.
             g_nativeFrame.lampCount = 0;
         } else {
             const WXL_GxNativeScene sceneNow = gx->Scene();
             if (sceneNow.world) {
-                maplight::WorldLampRows lamps[native::kMaxLamps];
-                const uint32_t n = maplight::NearestWorldLamps(sceneNow.camera, 180.0f, lamps, native::kMaxLamps);
+                // The scene's map lights nearest the camera, within 180 yards, positions in world coordinates (origin 0).
+                static const float origin[3] = {0.0f, 0.0f, 0.0f};
+                const wxl::MapLight* map = MapLights().Get();
+                WXL_MapLightRows lamps[native::kMaxLamps];
+                const uint32_t n = map ? map->Near(sceneNow.camera, 180.0f, origin, lamps, native::kMaxLamps) : 0u;
                 g_nativeFrame.lampCount = n;
                 for (uint32_t k = 0; k < n; ++k)
-                    std::memcpy(g_nativeFrame.lampRows[k * 4u], lamps[k].rows, sizeof(lamps[k].rows));
+                    std::memcpy(g_nativeFrame.lampRows[k * 4u], &lamps[k], sizeof(lamps[k]));
             } else {
                 g_nativeFrame.lampCount = 0;
             }
@@ -213,7 +223,7 @@ namespace wxl_modern_adt::water
         const native::Params params = native::BuildParams(g_nativeFrame);
         const native::PassDesc shade = native::DescribeShade(g_nativeFrame.width, g_nativeFrame.height, sharedLights);
         const uint32_t res = SubmitNativePass(*gx, shade, params.rows, params.Bytes());
-        if (res != WXL_GXNATIVE_OK) {
+        if (res != WXL_GX_NATIVE_OK) {
             ++g_nativeMinute.refused;
             const char* e = gx->LastError();
             g_nativeMinute.why = (e && *e) ? e : "water_shade refused";
@@ -276,7 +286,7 @@ namespace wxl_modern_adt::water
             g_nativeDrawsThisFrame = 0;
             g_nativeOceanCount = 0;
             g_nativeOceanZSum = 0.0;
-            GxNative* gx = NativeNow();
+            wxl::GxNative* gx = NativeNow();
             if (!gx || !gx->Available() || gx->ApiVersion() < 3)
                 return;
             ++g_nativeMinute.frames;
@@ -291,7 +301,7 @@ namespace wxl_modern_adt::water
                 return;
             if (!g_nativeNoiseSent || nf.frame < g_nativeLastHostFrame) {
                 const uint32_t nr = SubmitNativePass(*gx, native::DescribeNoise(), nullptr, 0);
-                if (nr != WXL_GXNATIVE_OK) {
+                if (nr != WXL_GX_NATIVE_OK) {
                     ++g_nativeMinute.refused;
                     const char* e = gx->LastError();
                     g_nativeMinute.why = (e && *e) ? e : "water_noise refused";
@@ -301,7 +311,7 @@ namespace wxl_modern_adt::water
             }
             g_nativeLastHostFrame = nf.frame;
             const uint32_t dr = SubmitNativePass(*gx, native::DescribeDepth(nf.width, nf.height), nullptr, 0);
-            if (dr != WXL_GXNATIVE_OK) {
+            if (dr != WXL_GX_NATIVE_OK) {
                 ++g_nativeMinute.refused;
                 const char* e = gx->LastError();
                 g_nativeMinute.why = (e && *e) ? e : "water_depth refused";

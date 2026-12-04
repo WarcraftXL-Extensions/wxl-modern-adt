@@ -3,8 +3,7 @@
 
 #include "fog/SunShafts.hpp"
 
-#include "api/GxNative.hpp"
-
+#include "wxl/GxNative.hpp"
 #include "wxl/Log.hpp"
 
 #include <algorithm>
@@ -17,7 +16,7 @@ namespace wxl_modern_adt::fog::sun
         bool g_on = true;
         float g_strength = kDefaultStrength;
         bool g_firstTold = false;
-        uint32_t g_lastRefusal = WXL_GXNATIVE_OK;
+        uint32_t g_lastRefusal = WXL_GX_NATIVE_OK;
     }
 
     void Configure(bool on, float strength)
@@ -37,8 +36,8 @@ namespace wxl_modern_adt::fog::sun
     {
         if (!Enabled())
             return;
-        static const wxl::Service<GxNative> native;
-        const GxNative* gx = native.Get();
+        static const wxl::Service<wxl::GxNative> native;
+        const wxl::GxNative* gx = native.Get();
         if (!gx || !gx->Available() || gx->ApiVersion() < 4u)
             return;
         const WXL_GxNativeFrame nf = gx->Frame();
@@ -46,18 +45,18 @@ namespace wxl_modern_adt::fog::sun
             return;
 
         const Params params = BuildParams(g_strength);
-        WXL_GxNativePass pass = GxNative::Make(kProgram, params.rows, params.Bytes());
+        WXL_GxNativePass pass = wxl::GxNative::Make(kProgram, params.rows, params.Bytes());
         pass.flags = PassFlags(gx->ApiVersion());
 
         const uint32_t res = gx->Pass(pass);
-        if (res != WXL_GXNATIVE_OK) {
+        if (res != WXL_GX_NATIVE_OK) {
             if (res != g_lastRefusal) {
                 g_lastRefusal = res;
                 wxl::Log::Warn("sun shafts (native): {} refused ({}): {}", kProgram, res, gx->LastError());
             }
             return;
         }
-        g_lastRefusal = WXL_GXNATIVE_OK;
+        g_lastRefusal = WXL_GX_NATIVE_OK;
         if (!g_firstTold) {
             g_firstTold = true;
             wxl::Log::Info("sun shafts (native): active on {}x{} (wxl.gxnative v{}, strength {:.2f}, stencil-masked & skybox-aware); "

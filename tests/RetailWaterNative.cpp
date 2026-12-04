@@ -22,24 +22,24 @@ namespace water_test
         Check(hw == 961 && hh == 541, "NativeWater::SeabedDims rounds odd sizes up");
 
         const native::PassDesc noise = native::DescribeNoise();
-        Check(noise.flags == WXL_GXNATIVE_COMPUTE && noise.inputCount == 1 && !noise.hasParams &&
+        Check(noise.flags == WXL_GX_NATIVE_COMPUTE && noise.inputCount == 1 && !noise.hasParams &&
                   noise.rect[0] == 64 && noise.rect[1] == 64 && noise.rect[2] == 1,
               "NativeWater::DescribeNoise dispatches 64x64x1 compute over volume 10");
 
         const native::PassDesc depth = native::DescribeDepth(1920, 1080);
-        Check(depth.flags == (WXL_GXNATIVE_COMPUTE | WXL_GXNATIVE_READS_DEPTH) && depth.inputCount == 1 && !depth.hasParams &&
+        Check(depth.flags == (WXL_GX_NATIVE_COMPUTE | WXL_GX_NATIVE_READS_DEPTH) && depth.inputCount == 1 && !depth.hasParams &&
                   depth.rect[0] == 240 && depth.rect[1] == 135 && depth.rect[2] == 1,
               "NativeWater::DescribeDepth dispatches 240x135x1 compute reading depth");
 
         const native::PassDesc shade = native::DescribeShade(1920, 1080);
-        Check(shade.flags == (WXL_GXNATIVE_READS_SCENE | WXL_GXNATIVE_READS_DEPTH) && shade.inputCount == 2 && shade.hasParams &&
-                  shade.inputs[0].sampler == WXL_GXNATIVE_SAMPLER_LINEAR_WRAP &&
-                  shade.inputs[1].sampler == WXL_GXNATIVE_SAMPLER_STORAGE,
+        Check(shade.flags == (WXL_GX_NATIVE_READS_SCENE | WXL_GX_NATIVE_READS_DEPTH) && shade.inputCount == 2 && shade.hasParams &&
+                  shade.inputs[0].sampler == WXL_GX_NATIVE_SAMPLER_LINEAR_WRAP &&
+                  shade.inputs[1].sampler == WXL_GX_NATIVE_SAMPLER_STORAGE,
               "NativeWater::DescribeShade reads scene + depth + noise(linear wrap) + seabed(storage)");
 
         const native::PassDesc shadeV4 = native::DescribeShade(1920, 1080, true);
-        Check(shadeV4.flags == (WXL_GXNATIVE_READS_SCENE | WXL_GXNATIVE_READS_DEPTH | WXL_GXNATIVE_READS_LIGHTS),
-              "NativeWater::DescribeShade(sharedLights=true) sets WXL_GXNATIVE_READS_LIGHTS for v4 BDA lights");
+        Check(shadeV4.flags == (WXL_GX_NATIVE_READS_SCENE | WXL_GX_NATIVE_READS_DEPTH | WXL_GX_NATIVE_READS_LIGHTS),
+              "NativeWater::DescribeShade(sharedLights=true) sets WXL_GX_NATIVE_READS_LIGHTS for v4 BDA lights");
 
         native::FrameData f{};
         f.width = 1920;

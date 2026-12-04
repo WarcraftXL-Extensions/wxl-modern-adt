@@ -30,7 +30,7 @@ namespace wxl_modern_adt::fog
         /// colour (else the client's fog colour).
         /// The fog wall as the volumetric fog of a renderer of the GX stream: its passes written now. `onDevice`: the
         /// world's camera is on the client's device (FFX::DoPass), else the view and projection of OnWorldSceneEnd.
-        void WallNative(const GxNative& gx, const char* where, bool onDevice)
+        void WallNative(const wxl::GxNative& gx, const char* where, bool onDevice)
         {
             if (!wall::NativeMode() && !volume::NativeMode())
                 return;
@@ -131,7 +131,7 @@ namespace wxl_modern_adt::fog
         {
             if (!g_installed || g_wallFrame == g_frames)
                 return;
-            if (const GxNative* gx = NativeNow()) {
+            if (const wxl::GxNative* gx = NativeNow()) {
                 g_wallFrame = g_frames;
                 WallNative(*gx, where, onDevice);
                 return;

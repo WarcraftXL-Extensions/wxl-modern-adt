@@ -6,17 +6,17 @@
 //
 // When a renderer draws the client's GX stream itself (wxl.gxnative Available()), there is no IDirect3DDevice9:
 // the pass is asked of that renderer instead, by the name of its program ("wxl-modern-adt/grade", shaders/native/grade.hlsl
-// compiled to grade.spv beside the DLL), with the scene's colour (WXL_GXNATIVE_READS_SCENE), the tables as textures the
+// compiled to grade.spv beside the DLL), with the scene's colour (WXL_GX_NATIVE_READS_SCENE), the tables as textures the
 // client makes (GxTexCreate 0x00681CB0, their texels handed over by our callback from the same file) and the same weights.
 // It runs where it is asked: after the world, before the interface.
 
 #include "grade/GradePass.hpp"
 
-#include "api/GxNative.hpp"
 #include "bind/FileNames.hpp"
 #include "draw/OwnPrograms.hpp"
 #include "grade/ColorGrade.hpp"
 
+#include "wxl/GxNative.hpp"
 #include "wxl/Light.hpp"
 #include "wxl/Log.hpp"
 #include "wxl/offsets/free/G.hpp"
@@ -389,11 +389,11 @@ namespace wxl_modern_adt::grade
 
         bool g_nativeTold = false;      // the first pass written told
         uint32_t g_nativeAsked = ~0u;   // the table last asked for, told when it changes
-        uint32_t g_nativeRefused = 0;   // the last refusal told (WXL_GXNATIVE_*), 0 none
+        uint32_t g_nativeRefused = 0;   // the last refusal told (WXL_GX_NATIVE_*), 0 none
         uint32_t g_nativeRefusals = 0;
 
         /// Once a frame in place of the Direct3D 9 pass: the same table, fade and weights, written as a pass of the renderer.
-        void RenderNative(const GxNative& gx, const wxl::Light& light)
+        void RenderNative(const wxl::GxNative& gx, const wxl::Light& light)
         {
             WXL_LightState state{};
             const bool have = light.Table()->Current(&state) != 0;
@@ -421,15 +421,15 @@ namespace wxl_modern_adt::grade
 
             const NativeParams params = {static_cast<float>(a->blp.height), mix.wa * g_intensity, mix.wb * g_intensity, 0.0f};
             const WXL_GxNativeInput inputs[2] = {
-                {WXL_GXNATIVE_INPUT_GX_TEXTURE, WXL_GXNATIVE_SAMPLER_LINEAR_CLAMP, a->gx, 0},
-                {WXL_GXNATIVE_INPUT_GX_TEXTURE, WXL_GXNATIVE_SAMPLER_LINEAR_CLAMP, b->gx, 0},
+                {WXL_GX_NATIVE_INPUT_GX_TEXTURE, WXL_GX_NATIVE_SAMPLER_LINEAR_CLAMP, a->gx, 0},
+                {WXL_GX_NATIVE_INPUT_GX_TEXTURE, WXL_GX_NATIVE_SAMPLER_LINEAR_CLAMP, b->gx, 0},
             };
-            WXL_GxNativePass pass = GxNative::Make(kNativeProgram, &params, sizeof params);
-            pass.flags = WXL_GXNATIVE_READS_SCENE;
+            WXL_GxNativePass pass = wxl::GxNative::Make(kNativeProgram, &params, sizeof params);
+            pass.flags = WXL_GX_NATIVE_READS_SCENE;
             pass.inputCount = params.wb > 0.0f ? 2u : 1u;
             pass.inputs = inputs;
             const uint32_t result = gx.Pass(pass);
-            if (result != WXL_GXNATIVE_OK) {
+            if (result != WXL_GX_NATIVE_OK) {
                 ++g_nativeRefusals;
                 if (result != g_nativeRefused) {
                     g_nativeRefused = result;
@@ -489,8 +489,8 @@ namespace wxl_modern_adt::grade
         if (!service)
             return;
         // A renderer that draws the GX stream itself has no IDirect3DDevice9 to give (rawDevice is null): the pass is its.
-        static const wxl::Service<GxNative> native;
-        if (const GxNative* gx = native.Get(); gx && gx->Available()) {
+        static const wxl::Service<wxl::GxNative> native;
+        if (const wxl::GxNative* gx = native.Get(); gx && gx->Available()) {
             RenderNative(*gx, *service);
             return;
         }
