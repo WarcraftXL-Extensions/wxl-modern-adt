@@ -28,7 +28,7 @@ namespace placement_corpus
 
     struct Totals
     {
-        uint64_t records = 0, scaled = 0, notOne = 0, differ = 0, wrong = 0;
+        uint64_t records = 0, scaled = 0, notOne = 0, differ = 0;
         std::map<uint16_t, uint64_t> values;   // u16 scale -> records, under flag 0x4
     };
     inline Totals g_totals;
@@ -55,7 +55,6 @@ namespace placement_corpus
         native::g_mapObjScale = true;
         wxl::stock::Unstub(off::CMap::CreateMapObjDef_7BF460);
         uint8_t a[sizeof g_def];
-        const size_t o = bind::kMapObjScaleOffset;
         for (int32_t i = 0; i < area->m_mapObjDefCount; ++i)
         {
             SMMapObjDef def = area->m_mapObjDef[i];
@@ -66,11 +65,7 @@ namespace placement_corpus
             native::CMap_CreateMapObjDef(name, &def, &center, false);
             Totals& t = g_totals;
             ++t.records;
-            t.differ += std::memcmp(a, g_def, o) || std::memcmp(a + o + 4, g_def + o + 4, sizeof a - o - 4);
-            const float expected = bind::FileMapObjScale(def.m_flags, def.m_scale);
-            uint32_t before;
-            std::memcpy(&before, a + o, 4);
-            t.wrong += before != 0 || bind::StoredMapObjScale(g_def) != expected;
+            t.differ += std::memcmp(a, g_def, sizeof a) != 0;
             if (def.m_flags & bind::kMapObjHasScale)
                 ++t.scaled, ++t.values[def.m_scale], t.notOne += def.m_scale != 1024;
         }
@@ -84,9 +79,8 @@ namespace placement_corpus
                     (unsigned long long)t.records, (unsigned long long)t.scaled, (unsigned long long)t.notOne, t.values.size());
         if (!t.values.empty())
             std::printf(", %.4f to %.4f", t.values.begin()->first / 1024.0, t.values.rbegin()->first / 1024.0);
-        std::printf("); %llu placed otherwise than Wow.exe, %llu scale words wrong\n", (unsigned long long)t.differ,
-                    (unsigned long long)t.wrong);
+        std::printf("); %llu placed otherwise than Wow.exe\n", (unsigned long long)t.differ);
     }
 
-    inline uint64_t Errors() { return g_totals.differ + g_totals.wrong; }
+    inline uint64_t Errors() { return g_totals.differ; }
 }

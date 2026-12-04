@@ -248,7 +248,7 @@ namespace
 
     struct Diff
     {
-        uint64_t compared = 0, same = 0, sameRecords = 0, owners = 0, scales = 0, scaled = 0, notOne = 0;
+        uint64_t compared = 0, same = 0, sameRecords = 0, owners = 0, scaled = 0, notOne = 0;
     };
 
     /// Each placement against Wow.exe's own placement of its first record: position, box, sphere, matrices, ids, sets.
@@ -280,7 +280,7 @@ namespace
             const CMapObjDef* got = made->second;
             const auto* a = reinterpret_cast<const uint8_t*>(want);
             const auto* b = reinterpret_cast<const uint8_t*>(got);
-            const bool same = std::memcmp(a + 0x3C, b + 0x3C, 0xF4 - 0x3C) == 0 && std::memcmp(a + 0x100, b + 0x100, 8) == 0;
+            const bool same = std::memcmp(a + 0x3C, b + 0x3C, 0xF4 - 0x3C) == 0 && std::memcmp(a + 0x100, b + 0x100, 12) == 0;
             d.same += same;
             if (!same)
                 Fail("uid " + std::to_string(uid) + ": its placement differs from Wow.exe's of its record");
@@ -289,7 +289,6 @@ namespace
             if (!owner)
                 Fail("uid " + std::to_string(uid) + ": map object " + g_ownerName[got->m_owner] + ", its record names " + name);
             const float scale = bind::FileMapObjScale(def.m_flags, def.m_scale);
-            d.scales += bind::StoredMapObjScale(got) == scale;
             d.scaled += scale != 0.0f;
             d.notOne += scale != 0.0f && scale != 1.0f;
         }
@@ -432,10 +431,10 @@ int main(int argc, char** argv)
     std::printf("chunks whose links are not their own MCRW's placements: %llu\n", (unsigned long long)g_chunkErrors);
     std::printf("against Wow.exe's own placement of the record (scaled by Wow.exe's own scale and scaled inverse): %llu of %llu the same "
                 "(position, box, sphere, matrices, ids, sets); "
-                "records of a uid alike in every tile %llu; map object by its record's name %llu; scale word as the record gives "
-                "it %llu (%llu with a scale, %llu not 1.0)\n",
+                "records of a uid alike in every tile %llu; map object by its record's name %llu (%llu with a scale, %llu not "
+                "1.0)\n",
                 (unsigned long long)d.same, (unsigned long long)d.compared, (unsigned long long)d.sameRecords,
-                (unsigned long long)d.owners, (unsigned long long)d.scales, (unsigned long long)d.scaled, (unsigned long long)d.notOne);
+                (unsigned long long)d.owners, (unsigned long long)d.scaled, (unsigned long long)d.notOne);
     std::printf("low detail: %u far objects made (%zu allocations, %u uid hash calls), drawn by the horizon pass:\n%s",
                 low.m_mapObjDefList.m_count, farMade, g_hashCallsOutsideTiles - hashBefore, farReport.c_str());
     std::printf("obj1: %llu files, %llu MLMD records (%zu uids, %llu also in obj0 MODF): never read\n", (unsigned long long)obj1Files,
@@ -443,7 +442,7 @@ int main(int argc, char** argv)
     std::printf("WDT: MPHD 0x%X, %u MODF records (a global map object only under 0x1)\n", mphd, wdtModf);
     for (const std::string& e : g_examples)
         std::printf("ERROR %s\n", e.c_str());
-    const bool ok = g_examples.empty() && twice == 0 && d.same == d.compared && d.owners == d.compared && d.scales == d.compared;
+    const bool ok = g_examples.empty() && twice == 0 && d.same == d.compared && d.owners == d.compared;
     std::printf("%s\n", ok ? "no placement differs from its record or is made twice" : "FAIL");
     return ok ? 0 : 1;
 }

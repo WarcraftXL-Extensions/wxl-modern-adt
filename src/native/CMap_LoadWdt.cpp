@@ -154,7 +154,6 @@ namespace wxl_modern_adt::native
                 SphereOfBox(mapObjDef);
 
                 mapObjDef->m_lightsArray.m_count = 0;
-                KeepMapObjScale(mapObjDef, def.m_flags, def.m_scale);
                 mapObjDef->m_owner = stock::CMapObj_Create(fileName);
             }
 

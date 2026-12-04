@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // A tile's map object placement beside Wow.exe's own: the client's records byte for byte, a newer record's scale in its
-// matrix (Wow.exe's own scale and scaled inverse on Wow.exe's placement) and kept in its word.
+// matrix (Wow.exe's own scale and scaled inverse on Wow.exe's placement), every other byte Wow.exe's.
 
 #include "Check.hpp"
 #include "MapObjReference.hpp"
@@ -130,12 +130,12 @@ namespace
         Check(!defs.empty() && same == defs.size(), "every MODF record of the client's own files: the CMapObjDef equals Wow.exe's");
     }
 
-    /// Newer records (flag 0x4 and the FileDataID flag): Wow.exe's placement, and the scale in its word.
+    /// Newer records (flag 0x4 and the FileDataID flag): Wow.exe's placement with the scale in its matrix.
     void NewerRecords()
     {
         Rng rng{73};
         const uint16_t picked[] = {1024, 512, 768, 102, 10240, 2048, 1, 65535};
-        int rest = 0, kept = 0, cases = 0;
+        int same = 0, cases = 0;
         for (int i = 0; i < 4000; ++i, ++cases)
         {
             SMMapObjDef def = Generated(rng);
@@ -144,18 +144,11 @@ namespace
             auto a = Placement(kTheirs, def);
             reference::ScalePlacement(reinterpret_cast<CMapObjDef*>(a.data()), static_cast<float>(def.m_scale) / 1024.0f);
             const auto b = Placement(&native::CMap_CreateMapObjDef, def);
-            const size_t o = bind::kMapObjScaleOffset;
-            rest += FirstDiffer(a, b, 0, o) < 0 && FirstDiffer(a, b, o + 4) < 0;
-            float word, expected = static_cast<float>(def.m_scale) / 1024.0f;
-            std::memcpy(&word, &b[o], 4);
-            uint32_t theirs;
-            std::memcpy(&theirs, &a[o], 4);
-            kept += word == expected && theirs == 0 && bind::MapObjScale(b.data()) == expected;
+            same += FirstDiffer(a, b) < 0;
         }
-        std::printf("     newer records: %d cases, %d placed as Wow.exe scales, %d scales kept\n", cases, rest, kept);
-        Check(rest == cases, "newer records: every byte but the scale word equals Wow.exe's placement with Wow.exe's own scale and scaled "
-                             "inverse in its matrix (box and sphere the record's)");
-        Check(kept == cases, "newer records: the word holds u16 / 1024 (1024 = 1.0, 512 = 0.5, 10240 = 10), Wow.exe's 0");
+        std::printf("     newer records: %d cases, %d placed as Wow.exe scales\n", cases, same);
+        Check(same == cases, "newer records: every byte equals Wow.exe's placement with Wow.exe's own scale (u16 / 1024: 1024 = 1.0, "
+                             "512 = 0.5, 10240 = 10) and scaled inverse in its matrix (box and sphere the record's)");
     }
 
     void Edges()
@@ -165,34 +158,34 @@ namespace
         def.m_flags = 0x4 | 0x8;
         def.m_scale = 0;
         auto b = Placement(&native::CMap_CreateMapObjDef, def);
-        Check(bind::StoredMapObjScale(b.data()) == 0.0f && bind::MapObjScale(b.data()) == 1.0f,
-              "flag 0x4 with a zero scale: nothing written, drawn at 1");
+        Check(FirstDiffer(Placement(kTheirs, def), b) < 0, "flag 0x4 with a zero scale: Wow.exe's placement, drawn at 1");
 
         def.m_flags = 0x8;
         def.m_scale = 2048;
         b = Placement(&native::CMap_CreateMapObjDef, def);
-        Check(bind::StoredMapObjScale(b.data()) == 0.0f, "a u16 without flag 0x4 is padding: nothing written");
+        Check(FirstDiffer(Placement(kTheirs, def), b) < 0, "a u16 without flag 0x4 is padding: Wow.exe's placement");
 
         native::g_mapObjScale = false;
         def.m_flags = 0x4 | 0x8;
         b = Placement(&native::CMap_CreateMapObjDef, def);
-        Check(FirstDiffer(Placement(kTheirs, def), b) < 0, "setting off: the placement equals Wow.exe's, the word left 0");
+        Check(FirstDiffer(Placement(kTheirs, def), b) < 0, "setting off: the placement equals Wow.exe's");
         native::g_mapObjScale = true;
 
         // A placement made before (cached): returned as it is, nothing made, nothing written.
         auto first = Placement(&native::CMap_CreateMapObjDef, def);
         g_cached = reinterpret_cast<CMapObjDef*>(g_def);
-        std::memset(&g_def[bind::kMapObjScaleOffset], 0, 4);
+        const std::vector<uint8_t> before(g_def, g_def + sizeof g_def);
         const int creates = g_creates;
         static char name[] = "World\\wmo\\Test\\Placed.wmo";
         C3Vector center = {17066.666f, 17066.666f, 0.0f};
         CMapObjDef* got = native::CMap_CreateMapObjDef(name, &def, &center, true);
         g_cached = nullptr;
-        Check(got == reinterpret_cast<CMapObjDef*>(g_def) && g_creates == creates && bind::StoredMapObjScale(g_def) == 0.0f,
+        Check(got == reinterpret_cast<CMapObjDef*>(g_def) && g_creates == creates &&
+                  std::memcmp(before.data(), g_def, sizeof g_def) == 0,
               "a cached placement: the one made before, untouched");
     }
 
-    /// A far map object (MLMD flag 0x4 and its u16 at +0x26) keeps its scale the same way.
+    /// A far map object (MLMD flag 0x4 and its u16 at +0x26) has its scale in its matrix the same way.
     void FarObjects()
     {
         bind::FarMapObjectDef def{};
@@ -208,10 +201,14 @@ namespace
         static char name[] = "World\\wmo\\Test\\Far.wmo";
         C3Vector center = {17066.666f, 17066.666f, 0.0f};
         native::CMap_CreateFarMapObjDef(name, &def, &bounds, &center, false);
-        Check(bind::StoredMapObjScale(g_def) == 1.5f, "far map object with flag 0x4: 1536 kept as 1.5");
+        const std::vector<uint8_t> scaled(g_def, g_def + sizeof g_def);
         def.m_flags = 0x8;
         native::CMap_CreateFarMapObjDef(name, &def, &bounds, &center, false);
-        Check(bind::StoredMapObjScale(g_def) == 0.0f, "far map object without flag 0x4: nothing written");
+        const std::vector<uint8_t> plain(g_def, g_def + sizeof g_def);
+        reference::ScalePlacement(reinterpret_cast<CMapObjDef*>(g_def), 1.5f);
+        const std::vector<uint8_t> want(g_def, g_def + sizeof g_def);
+        Check(FirstDiffer(want, scaled) < 0, "far map object with flag 0x4: 1536 as 1.5 in its matrix, as Wow.exe scales");
+        Check(FirstDiffer(plain, scaled) >= 0, "far map object without flag 0x4: unscaled");
     }
 }
 
@@ -230,9 +227,6 @@ int main(int argc, char** argv)
         return test::Result();
     }
     Check(test::x87::WowExeFpu(), "the FPU at Wow.exe's 53-bit precision");
-    static CMapObjDef layout;
-    Check(reinterpret_cast<uint8_t*>(&layout.unused_0108) - reinterpret_cast<uint8_t*>(&layout) == bind::kMapObjScaleOffset,
-          "the scale word is the client's unused word at +0x108");
     stock::Stub(off::CMap::AllocMapObjDef, reinterpret_cast<const void*>(&FakeAlloc));
     stock::Stub(off::TSHashTable_CMapObjDef_HASHKEY_NONE::Ptr, reinterpret_cast<const void*>(&FakeHashPtr));
     stock::Stub(off::TSHashTable_CMapObjDef_HASHKEY_NONE::Insert, reinterpret_cast<const void*>(&FakeHashInsert));

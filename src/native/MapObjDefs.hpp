@@ -22,8 +22,4 @@ namespace wxl_modern_adt::native
 
     /// The sphere around the placement's box, as Wow.exe rounds it.
     void SphereOfBox(gen::CMapObjDef* def);
-
-    /// The placement's scale (flag 0x4 and its u16) kept where the map object extension reads it; nothing written
-    /// when the placement gives none or the setting is off.
-    void KeepMapObjScale(gen::CMapObjDef* def, uint16_t flags, uint16_t scale);
 }

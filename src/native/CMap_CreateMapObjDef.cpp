@@ -124,13 +124,6 @@ namespace wxl_modern_adt::native
         mapObjDef->m_sphere.r = x87::CornerDistance(mapObjDef->m_bbox.t, mapObjDef->m_sphere.c);
     }
 
-    void KeepMapObjScale(CMapObjDef* mapObjDef, uint16_t flags, uint16_t scale)
-    {
-        const float value = bind::FileMapObjScale(flags, scale);
-        if (g_mapObjScale && value != 0.0f)
-            bind::SetMapObjScale(mapObjDef, value);
-    }
-
     /// The placement made for `uniqueId`, or the one already made (`made` true) when it is cached.
     static CMapObjDef* AllocPlacement(uint32_t uniqueId, bool cached, bool& made)
     {
@@ -190,7 +183,6 @@ namespace wxl_modern_adt::native
         SphereOfBox(mapObjDef);
 
         mapObjDef->m_lightsArray.m_count = 0;
-        KeepMapObjScale(mapObjDef, mapObjectDef->m_flags, mapObjectDef->m_scale);
         mapObjDef->m_owner = stock::CMapObj_Create(fileName);
 
         return mapObjDef;
@@ -216,7 +208,6 @@ namespace wxl_modern_adt::native
         SphereOfBox(mapObjDef);
 
         mapObjDef->m_lightsArray.m_count = 0;
-        KeepMapObjScale(mapObjDef, mapObjectDef->m_flags, mapObjectDef->m_scale);
         mapObjDef->m_owner = stock::CMapObj_Create(fileName);
 
         return mapObjDef;

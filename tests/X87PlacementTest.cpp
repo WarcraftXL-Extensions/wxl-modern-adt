@@ -247,7 +247,7 @@ namespace
         }
         tally.Report();
 
-        // A newer map file's global WMO with flag 0x4: placed as Wow.exe places it, the scale in its matrix and its word.
+        // A newer map file's global WMO with flag 0x4: placed as Wow.exe places it, the scale in its matrix.
         SMMapObjDef scaled{};
         scaled.m_position = {17000.0f, 30.0f, 17100.0f};
         scaled.m_rotation = {0.0f, 45.0f, 0.0f};
@@ -258,15 +258,12 @@ namespace
         native::g_mapObjScale = true;
         // Wow.exe's placement with Wow.exe's own scale and scaled inverse in its matrix (the reference of a scaled one).
         PlacementOf(&StockLoad);
-        const float before = wxl_modern_adt::bind::StoredMapObjScale(&g_objDef);
         reference::ScalePlacement(&g_objDef, 2.0f);
         const auto* placed = reinterpret_cast<const uint8_t*>(&g_objDef.m_position);
         const std::vector<uint8_t> theirs(placed, reinterpret_cast<const uint8_t*>(&g_objDef.m_nameId));
         const std::vector<uint8_t> ours = PlacementOf(&native::CMap_LoadWdt);
-        const float kept = wxl_modern_adt::bind::StoredMapObjScale(&g_objDef);
         native::g_mapObjScale = false;
-        test::Check(theirs == ours && before == 0.0f && kept == 2.0f,
-                    "LoadWdt: a global WMO with flag 0x4 placed as Wow.exe places it scaled by 2 in its matrix, 2048 kept as 2 (Wow.exe: 0)");
+        test::Check(theirs == ours, "LoadWdt: a global WMO with flag 0x4 placed as Wow.exe places it scaled by 2 in its matrix");
         Unstubs({off::SFileOpenFile, off::SFileGetFileSize, off::SFileReadFile, off::SFileCloseFile, off::CMap::ValidateShaders,
                  off::CMapRenderChunk::SetVertexFormat, off::TSHashTable_CMapObjDef_HASHKEY_NONE::Ptr,
                  off::TSHashTable_CMapObjDef_HASHKEY_NONE::Insert, off::CMap::AllocMapObjDef, off::CMap::AllocBaseObjLink,
