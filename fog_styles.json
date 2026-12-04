@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "fadeSeconds": 2,
+  "default": "retail",
+  "styles": {
+    "retail": {},
+    "example-dream": {
+      "density": 1.5,
+      "heightDensity": 2.5,
+      "height": 25,
+      "heightScaler": 0.5,
+      "colour": [0.78, 0.74, 0.96],
+      "colourMix": 0.4,
+      "heightColour": [0.9, 0.86, 1.0],
+      "heightColourMix": 0.5
+    },
+    "tale": {
+      "vfogDensity": 0.5,
+      "wallDensity": 0.95,
+      "wallHeight": 0.16,
+      "wallFadeHeight": 0.26,
+      "wallHeightWave": 0.70,
+      "wallNoise": 1.40,
+      "wallNoiseScale": 135,
+      "wallDetail": 0.45,
+      "wallColour": [0.26, 0.35, 0.58],
+      "wallColourMix": 0.85,
+      "wallTopColour": [0.74, 0.68, 0.86],
+      "wallTopColourMix": 0.60,
+      "wallScatter": 0.90,
+      "wallAnisotropy": 0.62
+    }
+  },
+  "rules": [
+    {"map": 2863, "style": "tale"}
+  ]
+}

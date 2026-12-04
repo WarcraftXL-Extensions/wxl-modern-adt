@@ -69,15 +69,13 @@ degraded too, instead of letting the builder read past the end of it.
 ## Height blending
 
 Terrain layers can blend by height rather than by a flat alpha ramp, which is what stops a rock
-texture from fading into grass like a watercolour. Layers carrying height data use it; layers
+texture from fading into grass like a watercolour. Layers carrying height data would use it; layers
 without it fall back to the plain blend.
 
-Two settings, in the module's own configuration file next to the DLL:
-
-| Setting | Does |
-|---|---|
-| `WXL_ADT_HEIGHT_BLEND` | master switch |
-| `WXL_ADT_HEIGHT_SHARPNESS` | how hard the transition bites. `0` is a plain scale and offset blend |
+This is **not active in this version**. Height blending, like the retail water, the retail fog and
+the colour grading, is drawn by the extension's own Direct3D 9 programs, and those programs are not
+built in this version: the client's own programs draw, so the terrain, water and fog look as they do
+without this module. The sources stay for a later version that builds them.
 
 The low-detail world map that draws the distance is read directly too, so the far horizon matches the
 ground you are standing on.
@@ -101,4 +99,4 @@ Every tile can also be inspected individually, down to which of its optional blo
 ## Requirements
 
 WarcraftXL on a 3.3.5a client, build **12340**. The module refuses to load against anything else
-rather than guessing, and says so in the log.
+rather than trying anyway, and says so in the log.
