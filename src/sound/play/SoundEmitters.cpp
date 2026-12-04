@@ -20,9 +20,7 @@
 #include "wxl/offsets/free/S.hpp"
 
 #include <algorithm>
-#include <bit>
 #include <cstddef>
-#include <cstring>
 #include <map>
 #include <memory>
 #include <string>
@@ -151,109 +149,6 @@ namespace wxl_modern_adt::sound
             return out;
         }
 
-        /// SoundEmitters through wxl.db2's typed table, under the names the reader asks its fields by. The row last asked is
-        /// kept: the reader asks each field of a row in turn.
-        class EmitterRows final : public Rows
-        {
-        public:
-            explicit EmitterRows(const WXL_Db2SoundEmittersApi& api) : m_api(api) {}
-            uint32_t Count() const override { return m_api.Count(); }
-            uint32_t Value(uint32_t row, const char* field, uint32_t element) const override
-            {
-                const WXL_Db2SoundEmittersRow* r = At(row);
-                if (!r)
-                    return 0;
-                if (std::strcmp(field, "ID") == 0)
-                    return r->id;
-                if (std::strcmp(field, "SoundEntriesID") == 0)
-                    return r->soundEntriesId;
-                if (std::strcmp(field, "EmitterType") == 0)
-                    return r->emitterType;
-                if (std::strcmp(field, "PhaseID") == 0)
-                    return r->phaseId;
-                if (std::strcmp(field, "PhaseGroupID") == 0)
-                    return r->phaseGroupId;
-                if (std::strcmp(field, "PhaseUseFlags") == 0)
-                    return r->phaseUseFlags;
-                if (std::strcmp(field, "Flags") == 0)
-                    return r->flags;
-                if (std::strcmp(field, "WorldStateExpressionID") == 0)
-                    return r->worldStateExpressionId;
-                if (element < 3 && std::strcmp(field, "Position") == 0)
-                    return std::bit_cast<uint32_t>(r->position[element]);
-                if (element < 3 && std::strcmp(field, "Direction") == 0)
-                    return std::bit_cast<uint32_t>(r->direction[element]);
-                return 0;
-            }
-            uint32_t ParentId(uint32_t row) const override
-            {
-                const WXL_Db2SoundEmittersRow* r = At(row);
-                return r ? r->mapId : 0;
-            }
-
-        private:
-            const WXL_Db2SoundEmittersRow* At(uint32_t row) const
-            {
-                if (row != m_row)
-                {
-                    m_cached = {};
-                    m_cached.structSize = sizeof m_cached;
-                    m_valid = m_api.At(row, &m_cached) != 0;
-                    m_row = row;
-                }
-                return m_valid ? &m_cached : nullptr;
-            }
-
-            const WXL_Db2SoundEmittersApi& m_api;
-            mutable uint32_t m_row = ~0u;
-            mutable bool m_valid = false;
-            mutable WXL_Db2SoundEmittersRow m_cached{};
-        };
-
-        /// SoundEmitterPillPoints the same way.
-        class PillRows final : public Rows
-        {
-        public:
-            explicit PillRows(const WXL_Db2SoundEmitterPillPointsApi& api) : m_api(api) {}
-            uint32_t Count() const override { return m_api.Count(); }
-            uint32_t Value(uint32_t row, const char* field, uint32_t element) const override
-            {
-                const WXL_Db2SoundEmitterPillPointsRow* r = At(row);
-                if (!r)
-                    return 0;
-                if (std::strcmp(field, "SoundEmittersID") == 0)
-                    return r->soundEmittersId;
-                if (std::strcmp(field, "PointIndex") == 0)
-                    return r->pointIndex;
-                if (element < 3 && std::strcmp(field, "Position") == 0)
-                    return std::bit_cast<uint32_t>(r->position[element]);
-                return 0;
-            }
-            uint32_t ParentId(uint32_t row) const override
-            {
-                const WXL_Db2SoundEmitterPillPointsRow* r = At(row);
-                return r ? r->soundEmittersId : 0;
-            }
-
-        private:
-            const WXL_Db2SoundEmitterPillPointsRow* At(uint32_t row) const
-            {
-                if (row != m_row)
-                {
-                    m_cached = {};
-                    m_cached.structSize = sizeof m_cached;
-                    m_valid = m_api.At(row, &m_cached) != 0;
-                    m_row = row;
-                }
-                return m_valid ? &m_cached : nullptr;
-            }
-
-            const WXL_Db2SoundEmitterPillPointsApi& m_api;
-            mutable uint32_t m_row = ~0u;
-            mutable bool m_valid = false;
-            mutable WXL_Db2SoundEmitterPillPointsRow m_cached{};
-        };
-
         /// SoundEmitters and SoundEmitterPillPoints read through wxl.db2's typed tables, kept decoded.
         bool LoadTables()
         {
@@ -269,19 +164,17 @@ namespace wxl_modern_adt::sound
             const WXL_Db2SoundEmittersApi* emitters = service->Get<WXL_Db2SoundEmittersApi>();
             if (!emitters || emitters->Status() <= 0)
             {
-                wxl::Log::Warn("sound emitters: {} not read: the table is not there or does not match its declaration", kEmitterFile);
+                wxl::Log::Warn("sound emitters: {} not read: the table is not there or does not match its declaration",
+                               wxl::Db2TableTraits<WXL_Db2SoundEmittersApi>::kName);
                 return false;
             }
             const WXL_Db2SoundEmitterPillPointsApi* pills = service->Get<WXL_Db2SoundEmitterPillPointsApi>();
             if (pills && pills->Status() <= 0)
                 pills = nullptr;
-            const EmitterRows emitterRows(*emitters);
-            std::unique_ptr<PillRows> pillRows;
-            if (pills)
-                pillRows = std::make_unique<PillRows>(*pills);
-            else
-                wxl::Log::Warn("sound emitters: without {} every line plays as its first point", kPillFile);
-            g_table = std::make_unique<Table>(Read(emitterRows, pillRows.get()));
+            if (!pills)
+                wxl::Log::Warn("sound emitters: without {} every line plays as its first point",
+                               wxl::Db2TableTraits<WXL_Db2SoundEmitterPillPointsApi>::kName);
+            g_table = std::make_unique<Table>(Read(*emitters, pills));
             g_load = Load::Loaded;
             wxl::Log::Info("sound emitters: {} rows, {} line points read from the retail tables", g_table->emitters.size(),
                            g_table->points.size());

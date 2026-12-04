@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Retail sound emitters as rows (SoundEmitters, SoundEmitterPillPoints), placed on the client's map chunks. No client
-// code: linked by the DLL and the tests.
+// Retail sound emitters as rows (SoundEmitters, SoundEmitterPillPoints: the typed tables of wxl.db2), placed on the
+// client's map chunks. No client code: linked by the DLL and the tests.
 
 #pragma once
+
+#include "wxl/db2/SoundEmitterPillPoints.h"
+#include "wxl/db2/SoundEmitters.h"
 
 #include <cstdint>
 #include <span>
@@ -10,34 +13,6 @@
 
 namespace wxl_modern_adt::sound
 {
-    /// One physical field of a table, in file order (an array has elements > 1).
-    struct Column
-    {
-        const char* name;
-        uint16_t elements = 1;
-    };
-
-    // SoundEmitters 12.1.7: WDC5, 11 fields, 32-byte records, ID inline (field 3), MapID in the relationship block (each
-    // row's parent). Field order from the file's own values (tests/SoundEmittersTest.cpp), names as in the 6.0.1 structure of
-    // the table: 0 Name_lang (string), 1 Position[3] (float, game coordinates), 2 Direction[3] (float), 3 ID,
-    // 4 SoundEntriesID (a SoundKit id), 5 WorldStateExpressionID, 6 EmitterType (0 point, 1 line through its pill points),
-    // 7 PhaseID, 8 PhaseGroupID, 9 PhaseUseFlags, 10 Flags.
-    // The names are the ones the reader asks the typed table of wxl.db2 by; the layout hashes are used by the tests, which
-    // decode the files by a declared layout.
-    inline constexpr Column kEmitterColumns[] = {
-        {"Name_lang"}, {"Position", 3}, {"Direction", 3}, {"ID"}, {"SoundEntriesID"}, {"WorldStateExpressionID"},
-        {"EmitterType"}, {"PhaseID"}, {"PhaseGroupID"}, {"PhaseUseFlags"}, {"Flags"},
-    };
-    inline constexpr const char* kEmitterFile = "DBFilesClient\\soundemitters.db2";
-    /// The 12.1.7 layout hash of the file (used by the tests).
-    inline constexpr uint32_t kEmitterLayout = 0xECA3CBB9u;
-
-    // SoundEmitterPillPoints 12.1.7: WDC5, 3 fields, 16-byte records, ID in the id list: 0 Position[3] (float, game
-    // coordinates), 1 SoundEmittersID, 2 the point's order along its emitter (0, 1, ...).
-    inline constexpr Column kPillColumns[] = {{"Position", 3}, {"SoundEmittersID"}, {"PointIndex"}};
-    inline constexpr const char* kPillFile = "DBFilesClient\\soundemitterpillpoints.db2";
-    inline constexpr uint32_t kPillLayout = 0xC7C71E97u;
-
     /// EmitterType: 0 a point; 1 a line through its pill points (the first is the row's Position).
     enum class Type : uint32_t
     {
@@ -67,24 +42,15 @@ namespace wxl_modern_adt::sound
         uint32_t pointCount = 0;
     };
 
-    /// A table's rows by position, as the reader sees them (the typed table of wxl.db2 in the client, wxl-db2's table in the tests).
-    class Rows
-    {
-    public:
-        virtual ~Rows() = default;
-        virtual uint32_t Count() const = 0;
-        virtual uint32_t Value(uint32_t row, const char* field, uint32_t element) const = 0;
-        virtual uint32_t ParentId(uint32_t row) const = 0;
-    };
-
     struct Table
     {
         std::vector<Emitter> emitters;
         std::vector<Point> points;
     };
 
-    /// Every emitter of every map, with its line's points when the pill table is given.
-    Table Read(const Rows& emitters, const Rows* pills);
+    /// Every emitter of every map (each SoundEmitters row in file order, its MapID the map), with its line's points when
+    /// the SoundEmitterPillPoints table is given.
+    Table Read(const WXL_Db2SoundEmittersApi& emitters, const WXL_Db2SoundEmitterPillPointsApi* pills);
 
     /// Why an emitter is not made.
     enum class Skip : uint8_t

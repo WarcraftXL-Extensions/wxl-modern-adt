@@ -29,7 +29,6 @@
 #include "wxl/offsets/free/G.hpp"
 #include "wxl/offsets/free/S.hpp"
 
-#include <bit>
 #include <cstdio>
 #include <cstring>
 #include <map>
@@ -148,78 +147,16 @@ namespace wxl_modern_adt::effects
             }
         }
 
-        /// TerrainType's rows by id through wxl.db2's typed table, under the names the reader asks them by.
-        class TerrainRows final : public Rows
-        {
-        public:
-            explicit TerrainRows(const WXL_Db2TerrainTypeApi& api) : m_api(api) {}
-            bool Has(uint32_t id) const override
-            {
-                WXL_Db2TerrainTypeRow row{};
-                row.structSize = sizeof row;
-                return m_api.Find(id, &row) != 0;
-            }
-            uint32_t Value(uint32_t id, const char* field, uint32_t) const override
-            {
-                WXL_Db2TerrainTypeRow row{};
-                row.structSize = sizeof row;
-                if (!m_api.Find(id, &row))
-                    return 0;
-                if (std::strcmp(field, "FootstepSprayRun") == 0)
-                    return row.footstepSprayRun;
-                if (std::strcmp(field, "FootstepSprayWalk") == 0)
-                    return row.footstepSprayWalk;
-                return std::strcmp(field, "Flags") == 0 ? row.flags : 0;
-            }
-
-        private:
-            const WXL_Db2TerrainTypeApi& m_api;
-        };
-
-        /// SpellVisualEffectName's rows by id, the same way.
-        class EffectRows final : public Rows
-        {
-        public:
-            explicit EffectRows(const WXL_Db2SpellVisualEffectNameApi& api) : m_api(api) {}
-            bool Has(uint32_t id) const override
-            {
-                WXL_Db2SpellVisualEffectNameRow row{};
-                row.structSize = sizeof row;
-                return m_api.Find(id, &row) != 0;
-            }
-            uint32_t Value(uint32_t id, const char* field, uint32_t) const override
-            {
-                WXL_Db2SpellVisualEffectNameRow row{};
-                row.structSize = sizeof row;
-                if (!m_api.Find(id, &row))
-                    return 0;
-                if (std::strcmp(field, "ModelFileDataID") == 0)
-                    return row.modelFileDataId;
-                if (std::strcmp(field, "TextureFileDataID") == 0)
-                    return row.textureFileDataId;
-                if (std::strcmp(field, "Scale") == 0)
-                    return std::bit_cast<uint32_t>(row.scale);
-                if (std::strcmp(field, "MinAllowedScale") == 0)
-                    return std::bit_cast<uint32_t>(row.minAllowedScale);
-                if (std::strcmp(field, "MaxAllowedScale") == 0)
-                    return std::bit_cast<uint32_t>(row.maxAllowedScale);
-                return std::strcmp(field, "EffectRadius") == 0 ? std::bit_cast<uint32_t>(row.effectRadius) : 0;
-            }
-
-        private:
-            const WXL_Db2SpellVisualEffectNameApi& m_api;
-        };
-
         /// A typed table's function table when its file is loaded; logged and null when it is not.
         template <class Api>
-        const Api* TableOf(const wxl::Db2& service, const char* file)
+        const Api* TableOf(const wxl::Db2& service)
         {
             const Api* api = service.Get<Api>();
             if (!api || api->Status() <= 0)
             {
                 wxl::Log::Warn("water effects: {} not read: the table is not there or does not match its declaration: the client's own "
                                "footstep sprays",
-                               file);
+                               wxl::Db2TableTraits<Api>::kName);
                 return nullptr;
             }
             return api;
@@ -237,15 +174,12 @@ namespace wxl_modern_adt::effects
                 wxl::Log::Warn("water effects: no wxl.db2 service (wxl-db2 not loaded): the client's own footstep sprays");
                 return false;
             }
-            const WXL_Db2TerrainTypeApi* terrain = TableOf<WXL_Db2TerrainTypeApi>(*service, kTerrainFile);
-            const WXL_Db2SpellVisualEffectNameApi* effects =
-                terrain ? TableOf<WXL_Db2SpellVisualEffectNameApi>(*service, kEffectFile) : nullptr;
+            const WXL_Db2TerrainTypeApi* terrain = TableOf<WXL_Db2TerrainTypeApi>(*service);
+            const WXL_Db2SpellVisualEffectNameApi* effects = terrain ? TableOf<WXL_Db2SpellVisualEffectNameApi>(*service) : nullptr;
             if (terrain && effects)
             {
-                const TerrainRows terrainRows(*terrain);
-                const EffectRows effectRows(*effects);
                 TerrainRow water;
-                if (!ReadTerrain(terrainRows, kWaterTerrain, water))
+                if (!ReadTerrain(*terrain, kWaterTerrain, water))
                     wxl::Log::Warn("water effects: TerrainType.db2 has no row {} (Water): the client's own footstep sprays", kWaterTerrain);
                 else
                     for (Spray s : {Spray::Run, Spray::Walk})
@@ -253,7 +187,7 @@ namespace wxl_modern_adt::effects
                         Made& m = g_sprays[static_cast<uint32_t>(s)];
                         m.terrain = water;
                         const uint32_t id = water.Of(s);
-                        if (!id || !ReadEffect(effectRows, id, m.row))
+                        if (!id || !ReadEffect(*effects, id, m.row))
                         {
                             wxl::Log::Warn("water effects: {} spray: TerrainType {} names SpellVisualEffectName {}, which "
                                            "SpellVisualEffectName.db2 lacks: the client's own",

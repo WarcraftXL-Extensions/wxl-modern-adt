@@ -26,38 +26,14 @@
 
 #pragma once
 
+#include "wxl/db2/SpellVisualEffectName.h"
+#include "wxl/db2/TerrainType.h"
+
 #include <cstddef>
 #include <cstdint>
 
 namespace wxl_modern_adt::effects
 {
-    /// One physical field of a table, in file order (an array has elements > 1).
-    struct Column
-    {
-        const char* name;
-        uint16_t elements = 1;
-    };
-
-    // TerrainType 12.1.7: WDC5, 5 fields, ID in the id list, in file order: 0 TerrainDesc (string), 1 FootstepSprayRun,
-    // 2 FootstepSprayWalk, 3 SoundID, 4 Flags. The names are the ones the reader asks the typed table of wxl.db2 by;
-    // the layout hash (7A6E1ECD) is used by the tests, which decode the file by a declared layout.
-    inline constexpr Column kTerrainColumns[] = {
-        {"TerrainDesc"}, {"FootstepSprayRun"}, {"FootstepSprayWalk"}, {"SoundID"}, {"Flags"},
-    };
-    inline constexpr const char* kTerrainFile = "DBFilesClient\\terraintype.db2";
-    inline constexpr uint32_t kTerrainLayout = 0x7A6E1ECDu;
-
-    // SpellVisualEffectName 12.1.7: WDC5, 16 fields, 16-byte records, ID in the id list, layout 2245CEE6 (used by the
-    // tests). Fields in file order (read in this order, row 200 gives ModelFileDataID 165421, Scale 1,
-    // MinAllowedScale 0.01, MaxAllowedScale 100, Alpha 1); the names are the ones the reader asks the typed table by.
-    inline constexpr Column kEffectColumns[] = {
-        {"ModelFileDataID"}, {"BaseMissileSpeed"}, {"Scale"}, {"MinAllowedScale"}, {"MaxAllowedScale"}, {"Alpha"},
-        {"Flags"}, {"TextureFileDataID"}, {"EffectRadius"}, {"Type"}, {"GenericID"}, {"RibbonQualityID"},
-        {"DissolveEffectID"}, {"ModelPosition"}, {"Field_9_1_0_38549_014"}, {"Field_11_0_0_54210_015"},
-    };
-    inline constexpr const char* kEffectFile = "DBFilesClient\\spellvisualeffectname.db2";
-    inline constexpr uint32_t kEffectLayout = 0x2245CEE6u;
-
     /// The retail ground type whose sprays a footstep in a liquid makes (not confirmed, see the header).
     inline constexpr uint32_t kWaterTerrain = 11;
 
@@ -72,16 +48,6 @@ namespace wxl_modern_adt::effects
     };
 
     inline const char* SprayName(Spray s) { return s == Spray::Run ? "run" : "walk"; }
-
-    /// A table's rows by id, as the reader asks for them (the typed table of wxl.db2 in the client, wxl-db2's table in the tests).
-    class Rows
-    {
-    public:
-        virtual ~Rows() = default;
-        virtual bool Has(uint32_t id) const = 0;
-        /// A field's raw 32 bits (a float's bits for a float field), 0 when unknown.
-        virtual uint32_t Value(uint32_t id, const char* field, uint32_t element = 0) const = 0;
-    };
 
     /// A retail TerrainType row's sprays.
     struct TerrainRow
@@ -105,9 +71,9 @@ namespace wxl_modern_adt::effects
         float radius = 0.0f; ///< EffectRadius (the client's AreaEffectSize, unused by footsteps)
     };
 
-    /// False when the table lacks the row.
-    bool ReadTerrain(const Rows& rows, uint32_t id, TerrainRow& out);
-    bool ReadEffect(const Rows& rows, uint32_t id, EffectRow& out);
+    /// The row `id` of the typed table of wxl.db2; false when the table lacks the row.
+    bool ReadTerrain(const WXL_Db2TerrainTypeApi& table, uint32_t id, TerrainRow& out);
+    bool ReadEffect(const WXL_Db2SpellVisualEffectNameApi& table, uint32_t id, EffectRow& out);
 
     /// The client's SpellVisualEffectNameRec (3.3.5, 0x1C bytes; Effect_C.h m_effectNameRec at CEffect +0x20): the file
     /// at +0x08 is what CM2Scene::CreateModel loads, the scales bound the effect's size (CEffect::UpdateScale).

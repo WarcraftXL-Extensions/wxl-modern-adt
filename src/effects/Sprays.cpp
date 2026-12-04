@@ -1,39 +1,36 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The retail rows behind a character's water effects, read by field name (effects/Sprays.hpp).
+// The retail rows behind a character's water effects, read through the typed tables of wxl.db2 (effects/Sprays.hpp).
 
 #include "effects/Sprays.hpp"
 
-#include <bit>
-
 namespace wxl_modern_adt::effects
 {
-    namespace
+    bool ReadTerrain(const WXL_Db2TerrainTypeApi& table, uint32_t id, TerrainRow& out)
     {
-        float Float(const Rows& rows, uint32_t id, const char* field) { return std::bit_cast<float>(rows.Value(id, field)); }
-    }
-
-    bool ReadTerrain(const Rows& rows, uint32_t id, TerrainRow& out)
-    {
-        if (!rows.Has(id))
+        WXL_Db2TerrainTypeRow row{};
+        row.structSize = sizeof row;
+        if (!table.Find(id, &row))
             return false;
         out.id = id;
-        out.run = rows.Value(id, "FootstepSprayRun");
-        out.walk = rows.Value(id, "FootstepSprayWalk");
-        out.flags = rows.Value(id, "Flags");
+        out.run = row.footstepSprayRun;
+        out.walk = row.footstepSprayWalk;
+        out.flags = row.flags;
         return true;
     }
 
-    bool ReadEffect(const Rows& rows, uint32_t id, EffectRow& out)
+    bool ReadEffect(const WXL_Db2SpellVisualEffectNameApi& table, uint32_t id, EffectRow& out)
     {
-        if (!rows.Has(id))
+        WXL_Db2SpellVisualEffectNameRow row{};
+        row.structSize = sizeof row;
+        if (!table.Find(id, &row))
             return false;
         out.id = id;
-        out.model = rows.Value(id, "ModelFileDataID");
-        out.texture = rows.Value(id, "TextureFileDataID");
-        out.scale = Float(rows, id, "Scale");
-        out.minScale = Float(rows, id, "MinAllowedScale");
-        out.maxScale = Float(rows, id, "MaxAllowedScale");
-        out.radius = Float(rows, id, "EffectRadius");
+        out.model = row.modelFileDataId;
+        out.texture = row.textureFileDataId;
+        out.scale = row.scale;
+        out.minScale = row.minAllowedScale;
+        out.maxScale = row.maxAllowedScale;
+        out.radius = row.effectRadius;
         return true;
     }
 

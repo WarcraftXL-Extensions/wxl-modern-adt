@@ -1,26 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The retail sound emitters: the client's grid, the rules, the lines, the index by chunk on made-up rows; with the retail
-// tables (WXL_SOUND_DB2: the folder holding soundemitters.db2 and soundemitterpillpoints.db2, read by wxl-db2's decoder)
-// map 2706's rows; with the map's files (WXL_SOUND_MAP: a world/maps/2706 folder) each emitter's chunk and tile against the
-// files' own chunk corners, and the frame against the doodads and map objects placed around the emitters.
+// The retail sound emitters: the client's grid, the rules, the lines, the index by chunk, and the rows read through the
+// typed tables of wxl.db2, on made-up rows.
 
 #include "Check.hpp"
 #include "sound/Emitters.hpp"
 
-#ifdef WXL_SOUND_DB2_DECODE
-#include "table/Db2Table.hpp"
-#endif
-
-#include <algorithm>
 #include <cmath>
-#include <cstdio>
-#include <cstdlib>
-#include <cstring>
-#include <filesystem>
-#include <fstream>
-#include <map>
-#include <set>
-#include <string>
+#include <cstdint>
 #include <vector>
 
 namespace
@@ -122,210 +108,100 @@ namespace
               "5 rows of the map: 3 made, 1 on a condition, 1 off the grid; the other map's row not counted");
     }
 
-#ifdef WXL_SOUND_DB2_DECODE
-    std::vector<uint8_t> Bytes(const std::string& path)
+    /// Made-up rows behind the typed tables' function tables: Count and At, the entries the reader calls.
+    std::vector<WXL_Db2SoundEmittersRow> g_emitterRows;
+    std::vector<WXL_Db2SoundEmitterPillPointsRow> g_pillRows;
+
+    template <class Row>
+    int RowAt(const std::vector<Row>& rows, uint32_t index, Row* out)
     {
-        std::ifstream in(path, std::ios::binary);
-        return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+        if (index >= rows.size())
+            return 0;
+        *out = rows[index];
+        return 1;
     }
 
-    /// wxl-db2's decoded table as the reader's rows.
-    class TableRows final : public Rows
+    WXL_Db2SoundEmittersApi EmittersApi()
     {
-    public:
-        explicit TableRows(const wxl_db2::Table& t) : m_t(t) {}
-        uint32_t Count() const override { return static_cast<uint32_t>(m_t.Rows().size()); }
-        uint32_t Value(uint32_t row, const char* field, uint32_t element) const override { return m_t.Value(m_t.Rows()[row], field, element); }
-        uint32_t ParentId(uint32_t row) const override { return m_t.Rows()[row].parentId; }
-
-    private:
-        const wxl_db2::Table& m_t;
-    };
-
-    template <size_t N>
-    bool Decode(wxl_db2::Table& t, const std::string& folder, const char* file, uint32_t layout, const Column (&columns)[N])
-    {
-        std::vector<wxl_db2::Field> fields;
-        for (const Column& c : columns)
-            fields.push_back({c.name, c.elements});
-        const char* name = std::strrchr(file, '\\') + 1;
-        const wxl_db2::Definition definition{name, file, layout, fields};
-        const std::vector<uint8_t> bytes = Bytes(folder + "/" + name);
-        std::string error;
-        const bool ok = !bytes.empty() && t.LoadBytes(definition, bytes.data(), bytes.size(), &error);
-        if (!ok)
-            std::printf("     %s: %s\n", name, error.c_str());
-        return ok;
+        WXL_Db2SoundEmittersApi api{};
+        api.structSize = sizeof api;
+        api.apiVersion = WXL_DB2_SOUND_EMITTERS_API_VERSION;
+        api.Status = []() -> int { return 1; };
+        api.Count = []() { return static_cast<uint32_t>(g_emitterRows.size()); };
+        api.At = [](uint32_t index, WXL_Db2SoundEmittersRow* out) { return RowAt(g_emitterRows, index, out); };
+        return api;
     }
 
-    Table g_retail;
-
-    struct Tile
+    WXL_Db2SoundEmitterPillPointsApi PillsApi()
     {
-        std::map<std::pair<int, int>, Point> corners; ///< MCNK (IndexX, IndexY) -> header position
-        std::vector<Point> placements;                ///< MDDF and MODF positions in game coordinates
-    };
-
-    template <class F>
-    void Walk(const std::vector<uint8_t>& s, F&& each)
-    {
-        for (size_t p = 0; p + 8 <= s.size();)
-        {
-            uint32_t size;
-            std::memcpy(&size, &s[p + 4], 4);
-            if (p + 8 + size > s.size())
-                break;
-            each(std::string(reinterpret_cast<const char*>(&s[p]), 4), &s[p + 8], size);
-            p += 8 + size;
-        }
+        WXL_Db2SoundEmitterPillPointsApi api{};
+        api.structSize = sizeof api;
+        api.apiVersion = WXL_DB2_SOUND_EMITTER_PILL_POINTS_API_VERSION;
+        api.Status = []() -> int { return 1; };
+        api.Count = []() { return static_cast<uint32_t>(g_pillRows.size()); };
+        api.At = [](uint32_t index, WXL_Db2SoundEmitterPillPointsRow* out) { return RowAt(g_pillRows, index, out); };
+        return api;
     }
 
-    /// A tile's chunk corners (MCNK header: IndexX +0x04, IndexY +0x08, position +0x68) and placements (_obj0's MDDF
-    /// position +0x08, 36 bytes a record; MODF +0x08, 64 bytes), turned as CMapChunk::CreateRefs (0x007C6150) turns them:
-    /// x = 17066.666 - the file's z, y = 17066.666 - the file's x, z the file's y.
-    bool ReadTile(const std::string& folder, int x, int y, Tile& tile)
+    WXL_Db2SoundEmittersRow EmitterRow(uint32_t id, uint32_t map, uint32_t type)
     {
-        const std::string base = folder + "/2706_" + std::to_string(x) + "_" + std::to_string(y);
-        const std::vector<uint8_t> root = Bytes(base + ".adt");
-        if (root.empty())
-            return false;
-        Walk(root, [&](const std::string& tag, const uint8_t* data, uint32_t) {
-            if (tag != "KNCM")
-                return;
-            uint32_t ix, iy;
-            float pos[3];
-            std::memcpy(&ix, data + 0x04, 4);
-            std::memcpy(&iy, data + 0x08, 4);
-            std::memcpy(pos, data + 0x68, 12);
-            tile.corners[{static_cast<int>(ix), static_cast<int>(iy)}] = {pos[0], pos[1], pos[2]};
-        });
-        Walk(Bytes(base + "_obj0.adt"), [&](const std::string& tag, const uint8_t* data, uint32_t size) {
-            const uint32_t record = tag == "FDDM" ? 36 : tag == "FDOM" ? 64 : 0;
-            for (uint32_t i = 0; record && (i + 1) * record <= size; ++i)
-            {
-                float pos[3];
-                std::memcpy(pos, data + i * record + 8, 12);
-                tile.placements.push_back({kMapHalf - pos[2], kMapHalf - pos[0], pos[1]});
-            }
-        });
-        return true;
+        WXL_Db2SoundEmittersRow r{};
+        r.structSize = sizeof r;
+        r.id = id;
+        r.mapId = map;
+        r.position[0] = 566.6f, r.position[1] = 566.7f, r.position[2] = 34.3f;
+        r.direction[0] = 0.0f, r.direction[1] = 0.0f, r.direction[2] = 1.0f;
+        r.soundEntriesId = 273200;
+        r.emitterType = type;
+        return r;
     }
 
-    float Median(std::vector<float> v)
+    WXL_Db2SoundEmitterPillPointsRow PillRow(uint32_t id, uint32_t emitter, uint32_t order, float x)
     {
-        if (v.empty())
-            return INFINITY;
-        std::nth_element(v.begin(), v.begin() + v.size() / 2, v.end());
-        return v[v.size() / 2];
+        WXL_Db2SoundEmitterPillPointsRow r{};
+        r.structSize = sizeof r;
+        r.id = id;
+        r.soundEmittersId = emitter;
+        r.position[0] = x, r.position[1] = 1.0f, r.position[2] = 2.0f;
+        r.pointIndex = order;
+        return r;
     }
 
-    void Map2706(const char* folder)
+    void Reader()
     {
-        wxl_db2::Table emitters, pills;
-        const bool read = Decode(emitters, folder, kEmitterFile, kEmitterLayout, kEmitterColumns) &&
-                          Decode(pills, folder, kPillFile, kPillLayout, kPillColumns);
-        Check(read, "soundemitters.db2 and soundemitterpillpoints.db2 decoded with the 12.1.7 layouts");
-        if (!read)
-            return;
-        const TableRows emitterRows(emitters), pillRows(pills);
-        g_retail = Read(emitterRows, &pillRows);
-        Check(g_retail.emitters.size() == 25992, "25992 emitters in the table");
+        g_emitterRows = {EmitterRow(23652, 2706, 0), EmitterRow(7, 2706, 1), EmitterRow(8, 1, 1)};
+        g_emitterRows[0].worldStateExpressionId = 46159;
+        g_emitterRows[0].phaseId = 24427;
+        g_emitterRows[0].phaseGroupId = 1147;
+        g_emitterRows[0].phaseUseFlags = 0x2;
+        g_emitterRows[0].flags = 0x4;
+        // Emitter 7's points out of order, one of an emitter the table lacks, emitter 8's single point.
+        g_pillRows = {PillRow(1, 7, 2, 30.0f), PillRow(2, 7, 0, 10.0f), PillRow(3, 99, 0, 5.0f), PillRow(4, 7, 1, 20.0f),
+                      PillRow(5, 8, 0, 40.0f)};
+        const WXL_Db2SoundEmittersApi emitters = EmittersApi();
+        const WXL_Db2SoundEmitterPillPointsApi pills = PillsApi();
 
-        uint32_t rows = 0, points = 0, lines = 0, lineStarts = 0;
-        std::set<uint32_t> kits;
-        const Emitter* first = nullptr;
-        for (const Emitter& e : g_retail.emitters)
-        {
-            if (e.map != 2706)
-                continue;
-            ++rows;
-            kits.insert(e.kit);
-            points += e.type == 0;
-            lines += e.type == 1;
-            if (e.type == 1 && e.pointCount)
-            {
-                const Point& p0 = g_retail.points[e.firstPoint];
-                lineStarts += Near(p0.x, e.position.x, 0.01f) && Near(p0.y, e.position.y, 0.01f) && Near(p0.z, e.position.z, 0.01f);
-            }
-            if (e.id == 23652)
-                first = &e;
-        }
-        std::printf("     map 2706: %u rows, %zu kits, %u points, %u lines\n", rows, kits.size(), points, lines);
-        Check(rows == 852, "852 emitters on map 2706 (MapID from the relationship block)");
-        Check(kits.size() == 153, "153 sound kits among them");
-        Check(points == 497 && lines == 355, "497 points and 355 lines (EmitterType, field 6)");
-        Check(lineStarts == 355, "each line's first pill point is its row's Position");
-        Check(first && first->kit == 273200 && Near(first->position.x, 566.6f, 0.1f) && Near(first->position.y, 566.7f, 0.1f) &&
-                  Near(first->position.z, 34.3f, 0.1f),
-              "row 23652 ('ZoneTone - Chunk 2 - 4J - Loop B'): kit 273200 (field 4) at (566.6, 566.7, 34.3) (field 1)");
+        const Table t = Read(emitters, &pills);
+        Check(t.emitters.size() == 3, "every SoundEmitters row is an emitter, in file order");
+        const Emitter& e = t.emitters[0];
+        Check(e.id == 23652 && e.map == 2706 && e.kit == 273200 && e.type == 0,
+              "a row's id, its map (MapID), its kit (SoundEntriesID) and its type (EmitterType)");
+        Check(Near(e.position.x, 566.6f) && Near(e.position.y, 566.7f) && Near(e.position.z, 34.3f) && Near(e.direction.z, 1.0f),
+              "a row's Position and Direction");
+        Check(e.condition == 46159 && e.phaseId == 24427 && e.phaseGroupId == 1147 && e.phaseUseFlags == 0x2 && e.flags == 0x4,
+              "a row's WorldStateExpressionID, phase fields and Flags");
+        const Emitter& line = t.emitters[1];
+        Check(line.pointCount == 3 && t.points[line.firstPoint].x == 10.0f && t.points[line.firstPoint + 1].x == 20.0f &&
+                  t.points[line.firstPoint + 2].x == 30.0f,
+              "a line's pill points in their order along it (PointIndex)");
+        Check(t.emitters[2].pointCount == 1 && t.points.size() == 4, "a pill point of an emitter the table lacks is left out");
+        Check(Rule(line, false) == Skip::Line && IsLine(line), "a line read from the rows plays as a line");
 
-        MapIndex index;
-        index.Build(g_retail, 2706, true);
-        std::printf("     made %u, phased %u, on a condition %u, off the grid %u\n", index.Made(), index.Skipped(Skip::Phase),
-                    index.Skipped(Skip::Condition), index.OffGrid());
-        Check(index.Made() == 807 && index.Skipped(Skip::Phase) == 16 && index.Skipped(Skip::Condition) == 29 && index.OffGrid() == 0,
-              "807 made; 16 phased (PhaseID, field 7) and 29 on a world state (field 5) left out");
-        MapIndex noLines;
-        noLines.Build(g_retail, 2706, false);
-        Check(noLines.Skipped(Skip::Line) > 0 && noLines.Made() + noLines.Skipped(Skip::Line) == index.Made(),
-              "with lines off the lines are counted, not made");
+        const Table alone = Read(emitters, nullptr);
+        Check(alone.emitters.size() == 3 && alone.points.empty() && alone.emitters[1].pointCount == 0 &&
+                  Rule(alone.emitters[1], false) == Skip::None,
+              "without the pill table no line has points: each plays as its row's Position");
     }
-
-    void Frame(const char* folder)
-    {
-        MapIndex index;
-        index.Build(g_retail, 2706, true);
-        std::map<std::pair<int, int>, Tile> tiles;
-        uint32_t made = 0, inTile = 0, inCorner = 0;
-        std::map<std::pair<int, int>, uint32_t> perTile;
-        std::vector<float> right, swapped;
-        for (uint32_t i = 0; i < g_retail.emitters.size(); ++i)
-        {
-            const Emitter& e = g_retail.emitters[i];
-            if (e.map != 2706 || Rule(e, true) != Skip::None)
-                continue;
-            ++made;
-            const Place p = PlaceOf(e.position.x, e.position.y);
-            const std::pair<int, int> key{p.TileX(), p.TileY()};
-            auto found = tiles.find(key);
-            if (found == tiles.end())
-            {
-                Tile t;
-                if (!ReadTile(folder, key.first, key.second, t))
-                    continue;
-                found = tiles.emplace(key, std::move(t)).first;
-            }
-            ++inTile;
-            ++perTile[key];
-            // The chunk the client makes it with: its file corner holds the point (x down from the corner's x, y likewise).
-            const auto corner = found->second.corners.find({p.ChunkX(), p.ChunkY()});
-            if (corner != found->second.corners.end() && e.position.x <= corner->second.x + 0.01f &&
-                e.position.x > corner->second.x - kChunkSize - 0.01f && e.position.y <= corner->second.y + 0.01f &&
-                e.position.y > corner->second.y - kChunkSize - 0.01f)
-                ++inCorner;
-            // The nearest placement around the point, the frame as read and with x and y exchanged.
-            if (e.type != 0)
-                continue;
-            float best = INFINITY, bestSwapped = INFINITY;
-            for (const auto& [_, t] : tiles)
-                for (const Point& q : t.placements)
-                {
-                    best = std::min(best, std::hypot(q.x - e.position.x, q.y - e.position.y, q.z - e.position.z));
-                    bestSwapped = std::min(bestSwapped, std::hypot(q.x - e.position.y, q.y - e.position.x, q.z - e.position.z));
-                }
-            right.push_back(best);
-            swapped.push_back(bestSwapped);
-        }
-        for (const auto& [tile, count] : perTile)
-            std::printf("     tile %d,%d: %u\n", tile.first, tile.second, count);
-        std::printf("     %u made, %u on a tile of the map, %u inside their chunk's corner\n", made, inTile, inCorner);
-        Check(inTile == made, "every made emitter lies on a tile the map has (its _X_Y from the column and row)");
-        Check(inCorner == inTile, "each lies inside the chunk the client makes it with (the file's MCNK position, +0x68)");
-        const float r = Median(right), s = Median(swapped);
-        std::printf("     nearest placement, median: %.1f yd as read, %.1f yd with x and y exchanged\n", r, s);
-        Check(r < 15.0f && s > 2.0f * r, "the frame is the placements' (game coordinates): emitters sit among the doodads");
-    }
-#endif
 }
 
 int main()
@@ -334,21 +210,6 @@ int main()
     Rules();
     Lines();
     Index();
-#ifdef WXL_SOUND_DB2_DECODE
-    const char* db2 = std::getenv("WXL_SOUND_DB2");
-    const char* map = std::getenv("WXL_SOUND_MAP");
-    if (db2 && *db2)
-    {
-        Map2706(db2);
-        if (map && *map && !g_retail.emitters.empty() && std::filesystem::is_directory(map))
-            Frame(map);
-        else
-            std::printf("skipped: the frame against the placements needs WXL_SOUND_MAP (an existing world/maps/2706 folder)\n");
-    }
-    else
-        std::printf("skipped: map 2706's rows need WXL_SOUND_DB2\n");
-#else
-    std::printf("skipped: the retail tables need WXL_DB2_SOURCE (wxl-db2's decoder)\n");
-#endif
+    Reader();
     return test::Result();
 }

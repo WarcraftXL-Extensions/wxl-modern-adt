@@ -287,7 +287,7 @@ int main(int argc, char** argv)
     fake::Install(nullptr);
     harness::Install();
     g_liquids = tables != nullptr;
-    std::printf("liquids: %s%s\n", g_liquids ? "checked against " : "not checked (no WXL_DB2_FOLDERS, WXL_LIQUID_ROWS or WXL_CLIENT_DBC)",
+    std::printf("liquids: %s%s\n", g_liquids ? "checked against " : "not checked (no WXL_DB2_FOLDERS or WXL_LIQUID_ROWS)",
                 g_liquids ? tables : "");
     stock::Stub(off::SFileOpenFile, reinterpret_cast<const void*>(&OpenFile));
     stock::Stub(off::SFileCloseFile, reinterpret_cast<const void*>(&CloseFile));

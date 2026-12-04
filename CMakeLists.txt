@@ -30,8 +30,8 @@ target_include_directories(wxl-modern-adt-far PUBLIC "${CMAKE_CURRENT_SOURCE_DIR
 target_link_libraries(wxl-modern-adt-far PUBLIC WarcraftXL::sdk)
 list(REMOVE_ITEM WXL_MODERN_ADT_SRC ${WXL_MODERN_ADT_FAR})
 
-# The retail sound emitters as rows and their place on the map grid (no client code; src/sound/play/ is the client's
-# side, in the DLL): linked by the DLL and the tests.
+# The retail sound emitters as rows (the typed tables of wxl.db2) and their place on the map grid (no client code;
+# src/sound/play/ is the client's side, in the DLL): linked by the DLL and the tests.
 file(GLOB WXL_MODERN_ADT_SOUND CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/sound/*.cpp")
 add_library(wxl-modern-adt-sound STATIC ${WXL_MODERN_ADT_SOUND})
 set_target_properties(wxl-modern-adt-sound PROPERTIES
@@ -39,6 +39,7 @@ set_target_properties(wxl-modern-adt-sound PROPERTIES
     CXX_STANDARD_REQUIRED ON
     MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 target_include_directories(wxl-modern-adt-sound PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
+target_link_libraries(wxl-modern-adt-sound PUBLIC WarcraftXL::sdk)
 list(REMOVE_ITEM WXL_MODERN_ADT_SRC ${WXL_MODERN_ADT_SOUND})
 
 wxl_add_extension(wxl-modern-adt

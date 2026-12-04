@@ -4,7 +4,6 @@
 #include "sound/Emitters.hpp"
 
 #include <algorithm>
-#include <bit>
 #include <cmath>
 #include <numeric>
 #include <unordered_map>
@@ -13,12 +12,7 @@ namespace wxl_modern_adt::sound
 {
     namespace
     {
-        float AsFloat(uint32_t v) { return std::bit_cast<float>(v); }
-
-        Point ReadPoint(const Rows& rows, uint32_t row, const char* field)
-        {
-            return {AsFloat(rows.Value(row, field, 0)), AsFloat(rows.Value(row, field, 1)), AsFloat(rows.Value(row, field, 2))};
-        }
+        Point PointOf(const float (&v)[3]) { return {v[0], v[1], v[2]}; }
 
         // PhaseUseFlags (the phase fields' own flags): 0x1 shown in every phase, 0x2 shown outside its phase. Not confirmed: the
         // meaning the PhaseUseFlags of other tables carry, not checked against a client; 2706's rows hold 0.
@@ -26,25 +20,30 @@ namespace wxl_modern_adt::sound
         constexpr uint32_t kInverse = 0x2;
     }
 
-    Table Read(const Rows& emitters, const Rows* pills)
+    Table Read(const WXL_Db2SoundEmittersApi& emitters, const WXL_Db2SoundEmitterPillPointsApi* pills)
     {
         Table table;
         const uint32_t count = emitters.Count();
         table.emitters.reserve(count);
         for (uint32_t i = 0; i < count; ++i)
         {
+            // A row the table does not give reads as zeros.
+            WXL_Db2SoundEmittersRow row{};
+            row.structSize = sizeof row;
+            if (!emitters.At(i, &row))
+                row = {};
             Emitter e;
-            e.id = emitters.Value(i, "ID", 0);
-            e.kit = emitters.Value(i, "SoundEntriesID", 0);
-            e.map = emitters.ParentId(i);
-            e.position = ReadPoint(emitters, i, "Position");
-            e.direction = ReadPoint(emitters, i, "Direction");
-            e.type = emitters.Value(i, "EmitterType", 0);
-            e.phaseId = emitters.Value(i, "PhaseID", 0);
-            e.phaseGroupId = emitters.Value(i, "PhaseGroupID", 0);
-            e.phaseUseFlags = emitters.Value(i, "PhaseUseFlags", 0);
-            e.flags = emitters.Value(i, "Flags", 0);
-            e.condition = emitters.Value(i, "WorldStateExpressionID", 0);
+            e.id = row.id;
+            e.kit = row.soundEntriesId;
+            e.map = row.mapId;
+            e.position = PointOf(row.position);
+            e.direction = PointOf(row.direction);
+            e.type = row.emitterType;
+            e.phaseId = row.phaseId;
+            e.phaseGroupId = row.phaseGroupId;
+            e.phaseUseFlags = row.phaseUseFlags;
+            e.flags = row.flags;
+            e.condition = row.worldStateExpressionId;
             table.emitters.push_back(e);
         }
         if (!pills)
@@ -57,9 +56,16 @@ namespace wxl_modern_adt::sound
             Point at;
         };
         std::vector<Pill> all;
-        all.reserve(pills->Count());
-        for (uint32_t i = 0; i < pills->Count(); ++i)
-            all.push_back({pills->Value(i, "SoundEmittersID", 0), pills->Value(i, "PointIndex", 0), ReadPoint(*pills, i, "Position")});
+        const uint32_t pillCount = pills->Count();
+        all.reserve(pillCount);
+        for (uint32_t i = 0; i < pillCount; ++i)
+        {
+            WXL_Db2SoundEmitterPillPointsRow row{};
+            row.structSize = sizeof row;
+            if (!pills->At(i, &row))
+                row = {};
+            all.push_back({row.soundEmittersId, row.pointIndex, PointOf(row.position)});
+        }
         std::stable_sort(all.begin(), all.end(), [](const Pill& a, const Pill& b) {
             return a.emitter != b.emitter ? a.emitter < b.emitter : a.order < b.order;
         });

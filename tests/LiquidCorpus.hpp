@@ -64,39 +64,6 @@ namespace liquid_corpus
         liquid_tables::Point();
     }
 
-    inline std::vector<uint8_t> ReadFile(const std::string& path)
-    {
-        std::ifstream in(path, std::ios::binary);
-        return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
-    }
-
-    /// The client's own tables from its DBC files: each record read field by field, as LiquidTypeRec::Read.
-    inline bool LoadClientDbc(const std::string& dir)
-    {
-        const std::vector<uint8_t> t = ReadFile(dir + "/LiquidType.dbc"), m = ReadFile(dir + "/LiquidMaterial.dbc");
-        uint32_t h[4], g[4];
-        if (t.size() < 20 || m.size() < 20 || std::memcmp(t.data(), "WDBC", 4) || std::memcmp(m.data(), "WDBC", 4))
-            return false;
-        std::memcpy(h, t.data() + 4, sizeof h), std::memcpy(g, m.data() + 4, sizeof g);
-        if (h[1] != 45 || h[2] != 180 || g[1] != 3 || 20ull + h[0] * h[2] + h[3] > t.size() || 20ull + g[0] * 12 > m.size())
-            return false;
-        const std::string& strings = g_strings.emplace_back(reinterpret_cast<const char*>(t.data()) + 20 + h[0] * h[2], h[3]);
-        for (uint32_t r = 0; r < h[0]; ++r)
-        {
-            uint32_t v[45];
-            std::memcpy(v, t.data() + 20 + r * h[2], sizeof v);
-            LiquidTypeRec& rec = g_types.emplace_back();
-            std::memcpy(&rec, v, sizeof rec);   // the record's layout is the file's, string offsets made pointers below
-            auto text = [&](uint32_t at) { return at < strings.size() ? strings.c_str() + at : ""; };
-            rec.m_name = text(v[1]);
-            for (int i = 0; i < 6; ++i)
-                rec.m_texture[i] = text(v[15 + i]);
-        }
-        for (uint32_t r = 0; r < g[0]; ++r)
-            std::memcpy(&g_materials.emplace_back(), m.data() + 20 + r * 12, 12);
-        return !g_types.empty() && !g_materials.empty();
-    }
-
     /// A newer client's rows as the binding fills the client's records (a test input written by an independent
     /// reader of its DB2 files): "T" and "M" lines, tab separated, floats as 32-bit patterns in hex.
     inline bool LoadRows(const std::string& path)
@@ -138,8 +105,6 @@ namespace liquid_corpus
         return !g_types.empty() && !g_materials.empty();
     }
 
-    /// The client's tables through wxl-db2's replaced loads, as the game loads them: each folder (';' between) is
-    /// searched for DBFilesClient\<Name>.db2, else .dbc. Stubs the file layer: call before the corpus' own stubs.
     /// The reason a corpus run cannot go on, printed before it ends with 1.
     [[noreturn]] inline void Refuse(const char* format, ...)
     {
@@ -153,6 +118,8 @@ namespace liquid_corpus
         std::exit(1);
     }
 
+    /// The client's tables through wxl-db2's replaced loads, as the game loads them: each folder (';' between) is
+    /// searched for DBFilesClient\<Name>.db2, else .dbc. Stubs the file layer: call before the corpus' own stubs.
     inline bool LoadNativeTables(const char* folders)
     {
 #if defined(WXL_MODERN_ADT_DB2_TABLES)
@@ -201,20 +168,18 @@ namespace liquid_corpus
 #endif
     }
 
-    /// The one place the corpus fills the client's liquid tables: wxl-db2's replaced loads (WXL_DB2_FOLDERS), else
-    /// a newer client's rows (WXL_LIQUID_ROWS), else the client's own DBCs (WXL_CLIENT_DBC). What it filled them
-    /// from, or null (liquids not checked).
+    /// The one place the corpus fills the client's liquid tables: wxl-db2's replaced loads (WXL_DB2_FOLDERS: the
+    /// client's own .dbc, a newer client's .db2, or both), else a newer client's rows (WXL_LIQUID_ROWS). What it filled
+    /// them from, or null (liquids not checked).
     inline const char* FillTables()
     {
         if (const char* folders = std::getenv("WXL_DB2_FOLDERS"); folders && folders[0])
             return LoadNativeTables(folders) ? "the client's tables as wxl-db2 loads them" : nullptr;
         const char* rows = std::getenv("WXL_LIQUID_ROWS");
-        const char* dbc = std::getenv("WXL_CLIENT_DBC");
-        const char* from = rows && rows[0] && LoadRows(rows) ? "a newer client's rows" :
-                           dbc && dbc[0] && LoadClientDbc(dbc) ? "the client's own tables" : nullptr;
-        if (from)
-            Index();
-        return from;
+        if (!rows || !rows[0] || !LoadRows(rows))
+            return nullptr;
+        Index();
+        return "a newer client's rows";
     }
 
     inline int g_live = 0;

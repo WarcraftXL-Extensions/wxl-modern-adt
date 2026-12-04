@@ -23,8 +23,8 @@ file(GLOB WXL_MODERN_ADT_GEN CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/src/gen/*.
 wxl_add_stock_test(wxl-modern-adt-stock SOURCES StockLoadTest.cpp ${WXL_MODERN_ADT_GEN} LINK WarcraftXL::sdk)
 target_include_directories(wxl-modern-adt-stock PRIVATE "${PROJECT_SOURCE_DIR}/src")
 
-# The split corpus can fill the client's liquid and ground effect tables through wxl-db2's replaced loads (its package,
-# optional: without it the client's own files alone).
+# The split corpus fills the client's liquid and ground effect tables through wxl-db2's replaced loads (its package,
+# optional: without it the corpus' liquids are checked only against a newer client's rows, WXL_LIQUID_ROWS).
 find_package(wxl-db2-tables CONFIG)
 
 # The native functions beside Wow.exe's own (skipped without $WXL_WOW_EXE).
@@ -218,27 +218,9 @@ wxl_add_unit_test(wxl-modern-adt-retail-water SOURCES RetailWaterTest.cpp Retail
                   RetailWaterSurface.cpp ${PROJECT_SOURCE_DIR}/src/water/WaterModel.cpp
                   ${PROJECT_SOURCE_DIR}/src/water/NativeWater.cpp
                   INCLUDE ${PROJECT_SOURCE_DIR}/src)
-set(WXL_DB2_SOURCE "$ENV{WXL_DB2_SOURCE}" CACHE PATH "The wxl-db2 source folder, for the sound emitters' and water effects' tests against the retail tables")
-# The retail sound emitters: the client's grid, the rules, the lines and the index by chunk on made-up rows; with the wxl-db2
-# sources (WXL_DB2_SOURCE) and the retail tables (WXL_SOUND_DB2: the folder holding soundemitters.db2 and
-# soundemitterpillpoints.db2) map 2706's rows, and with its files (WXL_SOUND_MAP: a world/maps/2706 folder) each emitter's
-# chunk and the frame against the placements.
-set(WXL_SOUND_DB2 "$ENV{WXL_SOUND_DB2}" CACHE PATH "The folder holding the retail soundemitters.db2 and soundemitterpillpoints.db2")
-set(WXL_SOUND_MAP "$ENV{WXL_SOUND_MAP}" CACHE PATH "A world/maps/2706 folder (root and _obj0 tiles) for the sound emitters' frame")
-set(_wxl_sound_sources SoundEmittersTest.cpp)
-set(_wxl_sound_include ${PROJECT_SOURCE_DIR}/src)
-set(_wxl_sound_db2 FALSE)
-if(WXL_DB2_SOURCE AND EXISTS "${WXL_DB2_SOURCE}/src/table/Db2Table.cpp")
-    set(_wxl_sound_db2 TRUE)
-    file(GLOB _wxl_sound_decode CONFIGURE_DEPENDS "${WXL_DB2_SOURCE}/src/decode/*.cpp")
-    list(APPEND _wxl_sound_sources ${_wxl_sound_decode} ${WXL_DB2_SOURCE}/src/table/Db2Table.cpp)
-    list(APPEND _wxl_sound_include ${WXL_DB2_SOURCE}/src)
-endif()
-wxl_add_unit_test(wxl-modern-adt-sound-emitters SOURCES ${_wxl_sound_sources} LINK wxl-modern-adt-sound INCLUDE ${_wxl_sound_include})
-if(_wxl_sound_db2)
-    target_compile_definitions(wxl-modern-adt-sound-emitters PRIVATE WXL_SOUND_DB2_DECODE)
-endif()
-set_tests_properties(wxl-modern-adt-sound-emitters PROPERTIES ENVIRONMENT "WXL_SOUND_DB2=${WXL_SOUND_DB2};WXL_SOUND_MAP=${WXL_SOUND_MAP}")
+# The retail sound emitters: the client's grid, the rules, the lines, the index by chunk, and the rows read through the
+# typed tables of wxl.db2, on made-up rows.
+wxl_add_unit_test(wxl-modern-adt-sound-emitters SOURCES SoundEmittersTest.cpp LINK wxl-modern-adt-sound)
 
 # The map lights of wxl.maplight packed for the renderer's shared lights (wxl.gxnative version 4): the 48-byte layout of a point
 # and of a spot light. The map lights themselves (the file reader, the choice, the service) are the scene extension's tests.
@@ -254,21 +236,10 @@ wxl_add_unit_test(wxl-modern-adt-water-device SOURCES WaterDeviceTest.cpp ${PROJ
                   ${PROJECT_SOURCE_DIR}/src/water/Bc5Blp.cpp INCLUDE ${PROJECT_SOURCE_DIR}/src LINK d3d9 user32)
 set_tests_properties(wxl-modern-adt-water-device PROPERTIES SKIP_RETURN_CODE 77 ENVIRONMENT "WXL_BC5_BLP=${WXL_BC5_BLP}")
 
-# A character's water effects: the retail rows read by field name and the client's record they become, on made-up rows;
-# with the wxl-db2 sources (WXL_DB2_SOURCE) and a folder holding terraintype.db2 and spellvisualeffectname.db2
-# (WXL_EFFECTS_DB2: the reference client's 12.1.7 tables, or an export's patch-db) TerrainType 11's sprays and their rows.
-set(WXL_EFFECTS_DB2 "$ENV{WXL_EFFECTS_DB2}" CACHE PATH "The folder holding the retail terraintype.db2 and spellvisualeffectname.db2")
-set(_wxl_effects_sources WaterEffectsTest.cpp ${PROJECT_SOURCE_DIR}/src/effects/Sprays.cpp)
-set(_wxl_effects_include ${PROJECT_SOURCE_DIR}/src)
-if(_wxl_sound_db2)
-    list(APPEND _wxl_effects_sources ${_wxl_sound_decode} ${WXL_DB2_SOURCE}/src/table/Db2Table.cpp)
-    list(APPEND _wxl_effects_include ${WXL_DB2_SOURCE}/src)
-endif()
-wxl_add_unit_test(wxl-modern-adt-water-effects SOURCES ${_wxl_effects_sources} INCLUDE ${_wxl_effects_include})
-if(_wxl_sound_db2)
-    target_compile_definitions(wxl-modern-adt-water-effects PRIVATE WXL_EFFECTS_DB2_DECODE)
-endif()
-set_tests_properties(wxl-modern-adt-water-effects PROPERTIES ENVIRONMENT "WXL_EFFECTS_DB2=${WXL_EFFECTS_DB2}")
+# A character's water effects: the retail rows read through the typed tables of wxl.db2 and the client's record they
+# become, on made-up rows.
+wxl_add_unit_test(wxl-modern-adt-water-effects SOURCES WaterEffectsTest.cpp ${PROJECT_SOURCE_DIR}/src/effects/Sprays.cpp
+                  INCLUDE ${PROJECT_SOURCE_DIR}/src)
 
 # The retail fog: the record a LightData row makes and its height fog against numbers from the disassembly, the fog volumes'
 # formulas and surface, the native pass's parameter block.

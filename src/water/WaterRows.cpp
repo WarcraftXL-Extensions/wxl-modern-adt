@@ -34,17 +34,18 @@ namespace wxl_modern_adt::water::detail
             g_types.tried = true;
             static const wxl::Service<wxl::Db2> db2;
             const wxl::Db2* service = db2.Get();
-            if (!service) {
+            const WXL_Db2LiquidTypeApi* api = service ? service->Get<WXL_Db2LiquidTypeApi>() : nullptr;
+            if (!service)
                 std::strcpy(g_types.error, "wxl.db2 is not published");
-                return;
-            }
-            const WXL_Db2LiquidTypeApi* api = service->Get<WXL_Db2LiquidTypeApi>();
-            if (!api || !api->Find)
+            else if (!api || !api->Find)
                 std::strcpy(g_types.error, "wxl.db2 has no LiquidType table");
             else if (api->Status() <= 0)
                 std::strcpy(g_types.error, "LiquidType.db2 is absent or does not match its declaration");
-            else
+            else {
                 g_types.api = api;
+                return;
+            }
+            wxl::Log::Warn("retail water: LiquidType not read ({}): the client's rows, the identity curve", g_types.error);
         }
 
         /// LiquidObject.db2 through wxl.db2 (FlowDirection, FlowSpeed), for the flow an instance's LiquidObject gives its water.
@@ -52,7 +53,6 @@ namespace wxl_modern_adt::water::detail
         {
             bool tried = false;
             const WXL_Db2LiquidObjectApi* api = nullptr;
-            char error[160] = {};
         } g_objectsTable;
 
         void LoadRetailObjects()
@@ -62,15 +62,13 @@ namespace wxl_modern_adt::water::detail
             g_objectsTable.tried = true;
             static const wxl::Service<wxl::Db2> db2;
             const wxl::Db2* service = db2.Get();
-            if (!service) {
-                std::strcpy(g_objectsTable.error, "wxl.db2 is not published");
-                return;
-            }
-            const WXL_Db2LiquidObjectApi* api = service->Get<WXL_Db2LiquidObjectApi>();
-            if (!api || !api->Find)
-                std::strcpy(g_objectsTable.error, "wxl.db2 has no LiquidObject table");
-            else if (api->Status() <= 0)
-                std::strcpy(g_objectsTable.error, "LiquidObject.db2 is absent or does not match its declaration");
+            const WXL_Db2LiquidObjectApi* api = service ? service->Get<WXL_Db2LiquidObjectApi>() : nullptr;
+            const char* why = !service ? "wxl.db2 is not published" :
+                              !api || !api->Find ? "wxl.db2 has no LiquidObject table" :
+                              api->Status() <= 0 ? "LiquidObject.db2 is absent or does not match its declaration" :
+                                                   nullptr;
+            if (why)
+                wxl::Log::Warn("retail water: LiquidObject not read ({}): the waves keep their row's speeds", why);
             else
                 g_objectsTable.api = api;
         }
