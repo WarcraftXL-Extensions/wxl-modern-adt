@@ -24,7 +24,6 @@ namespace wxl_modern_adt::fog::styles
         /// there (called by AreaListRegisterLocation 0x0078F020); CGGameUI::GetCurrentSubzoneRec 0x00519CA0 reads them back.
         constexpr uintptr_t kZoneId = 0x00BD080C, kAreaId = 0x00BD0810;
 
-        bool g_on = true;
         StyleSet g_set;               // the identity alone until a file is read
         bool g_haveFile = false;
         uint32_t g_generation = 0;
@@ -166,20 +165,9 @@ namespace wxl_modern_adt::fog::styles
         }
     }
 
-    void Configure(bool on)
-    {
-        if (on != g_on)
-            wxl::Log::Info("fog styles: RetailFogStyles {}", on ? "on (the styles of fog_styles.json)" : "off (the retail fog)");
-        g_on = on;
-        g_key = ~0ull;
-    }
-
     void Frame(WXL_LightState& state, int32_t mapId, float cameraX, float cameraY)
     {
-        if (!g_on) {
-            g_current = "retail (RetailFogStyles off)";
-            return;
-        }
+        // The scene owns RetailFogStyles (on by default): the styles always apply.
         const uint64_t now = GetTickCount64();
         Poll(now);
         if (g_set.styles.empty()) {

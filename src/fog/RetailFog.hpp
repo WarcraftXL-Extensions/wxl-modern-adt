@@ -33,12 +33,6 @@ namespace wxl_modern_adt::fog
     /// RetailFogLateDrawsMask); followed live. The unfogged draws always take the retail fog.
     void Configure(bool on, bool lateDraws, int lateMask);
 
-    /// The last light state at the camera held where wxl.light has none (RetailFogHoldLight). Followed live.
-    void ConfigureHold(bool hold);
-
-    /// FogHeightCoefficients all 0 read as the line, not literally (RetailFogLinearHeightCurve). Followed live.
-    void ConfigureHeightCurve(bool linear);
-
     /// Under a renderer that draws the GX stream itself (wxl.gxnative), the height fog as its native pass
     /// "wxl-modern-adt/fog" (RetailFogNative); off: the client's fog there. Followed live.
     void ConfigureNative(bool on);

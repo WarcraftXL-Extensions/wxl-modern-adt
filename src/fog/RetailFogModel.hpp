@@ -41,7 +41,7 @@ namespace wxl_modern_adt::fog
         /// makes the height fog whole at every height, FogHeight and FogHeightScaler then unread). The reading is not confirmed: lightdata.db2 12.1.7
         /// holds 16844 of its 19935 rows with the four at 0 (the older rows, Field_10_0_0_44649_042 0), 6673 of them with a
         /// FogHeightScaler; every curve a row does give runs from about 0 at 0 to about 1 at 1, one of them the line itself
-        /// (0.00294, 1.00372, 0, 0 on 178 rows). RetailFogLinearHeightCurve.
+        /// (0.00294, 1.00372, 0, 0 on 178 rows). The scene's RetailFogLinearHeightCurve.
         bool linearHeightCurve = true;
     };
 

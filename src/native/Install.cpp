@@ -22,7 +22,6 @@
 #include "fog/RetailFog.hpp"
 #include "fog/ViewDistance.hpp"
 #include "fog/VolumeFog.hpp"
-#include "fog/FogStyleFile.hpp"
 #include "fog/FogWall.hpp"
 #include "fog/SunShafts.hpp"
 #include "sound/play/SoundEmitters.hpp"
@@ -218,53 +217,57 @@ namespace wxl_modern_adt
         }
     }
 
-    void FollowSettings(const ModernAdtSettings& s)
+    void FollowSettings(const ModernAdtNativeSettings& nativeSettings, const ModernAdtFogSettings& fogSettings,
+                        const ModernAdtWaterSettings& waterSettings, const ModernAdtPostSettings& postSettings,
+                        const ModernAdtDiagnosticsSettings& diagnosticsSettings)
     {
-        draw::g_blend = {s.BlendMeshes, true};
-        water::Configure(s.Enabled);
-        water::ConfigureNative(s.Enabled && s.RetailWaterNative);
-        ao::Configure(s.Enabled && s.RetailAmbientOcclusion, s.RetailAoStrength, s.RetailAoRadius);
-        fog::sun::Configure(s.Enabled && s.RetailSunShafts, s.RetailSunShaftsStrength);
-        fog::Configure(s.Enabled, s.RetailFogLateDraws, s.RetailFogLateDrawsMask);
-        fog::view::Configure(s.Enabled, s.Enabled ? s.RetailViewDistance : 0.0f);
-        fog::volume::Configure(s.Enabled, s.RetailVolumeFogDebug, s.RetailVolumeFogGridShift);
-        fog::wall::Configure(s.Enabled && s.RetailFogWall, s.RetailFogWallInside, s.RetailFogWallDebug, s.RetailFogWallVeil);
-        fog::ConfigureHold(s.RetailFogHoldLight);
-        fog::ConfigureHeightCurve(s.RetailFogLinearHeightCurve);
-        fog::ConfigureNative(s.RetailFogNative);
-        fog::wall::ConfigureNative(s.Enabled ? s.RetailFogWallNative : 0);
-        fog::volume::ConfigureNative(s.Enabled ? s.RetailFogVolumesNative : 0);
-        fog::styles::Configure(s.RetailFogStyles);
-        draw::streamscratch::Configure(s.TerrainStreamScratch);
+        const bool enabled = nativeSettings.Enabled;
+        draw::g_blend = {nativeSettings.BlendMeshes, true};
+        water::Configure(enabled);
+        water::ConfigureNative(enabled && waterSettings.RetailWaterNative);
+        ao::Configure(enabled && postSettings.RetailAmbientOcclusion, postSettings.RetailAoStrength, postSettings.RetailAoRadius);
+        fog::sun::Configure(enabled && postSettings.RetailSunShafts, postSettings.RetailSunShaftsStrength);
+        fog::Configure(enabled, fogSettings.RetailFogLateDraws, fogSettings.RetailFogLateDrawsMask);
+        fog::view::Configure(enabled);
+        fog::volume::Configure(enabled, fogSettings.RetailVolumeFogDebug, fogSettings.RetailVolumeFogGridShift);
+        fog::wall::Configure(enabled && fogSettings.RetailFogWall, fogSettings.RetailFogWallInside, fogSettings.RetailFogWallDebug,
+                             fogSettings.RetailFogWallVeil);
+        fog::ConfigureNative(fogSettings.RetailFogNative);
+        fog::wall::ConfigureNative(enabled ? fogSettings.RetailFogWallNative : 0);
+        fog::volume::ConfigureNative(enabled ? fogSettings.RetailFogVolumesNative : 0);
+        draw::streamscratch::Configure(diagnosticsSettings.TerrainStreamScratch);
     }
 
-    void InstallNative(const ModernAdtSettings& s)
+    void InstallNative(const ModernAdtNativeSettings& nativeSettings, const ModernAdtFarSettings& farSettings,
+                       const ModernAdtFogSettings& fogSettings, const ModernAdtWaterSettings& waterSettings,
+                       const ModernAdtSoundSettings& soundSettings, const ModernAdtPostSettings& postSettings,
+                       const ModernAdtDiagnosticsSettings& diagnosticsSettings)
     {
         namespace off = wxl::offsets;
-        if (!s.Enabled)
+        if (!nativeSettings.Enabled)
             return;
         // Every placement maker keeps the scale: the tile's (one-file and split tiles reach it through CreateRefs),
         // the map file's global one and the far ones.
         // The client's water Draws, followed live by Enabled (they pass straight on while it is off).
         water::Install();
         // The retail height fog and fog volumes: their interceptors, followed live (FollowSettings).
-        fog::Configure(true, s.RetailFogLateDraws, s.RetailFogLateDrawsMask);
+        fog::Configure(true, fogSettings.RetailFogLateDraws, fogSettings.RetailFogLateDrawsMask);
         fog::Install();
         // Retail sound emitters made with the chunks that hold them, beside the files' own (CMapChunk::CreateSoundEmitters).
-        sound::Install(s.SoundEmitters, s.SoundEmitterLines);
+        sound::Install(soundSettings.SoundEmitters, soundSettings.SoundEmitterLines);
         // A character's water effects (footstep sprays, ripples) from the retail rows.
         effects::Install();
         native::g_mapObjScale = true;
         Replace(g_createMapObjDef, "CMap::CreateMapObjDef", off::CMap::CreateMapObjDef_7BF460, &native::CMap_CreateMapObjDef);
-        if (s.Minimap)
+        if (nativeSettings.Minimap)
             Replace(g_loadMinimapNames, "LoadMD5Names", off::LoadMD5Names, &LoadMinimapNames);
         Replace(g_loadWdt, "CMap::LoadWdt", off::CMap::LoadWdt, &native::CMap_LoadWdt);
-        if (s.TextureBlobs)
+        if (nativeSettings.TextureBlobs)
             Replace(g_blobLoad, "CTextureBlob::Load", off::CTextureBlob::Load, &native::CTextureBlob_Load);
         Replace(g_loadWdl, "CMapLowDetail::Load", off::CMapLowDetail::Load, &native::CMapLowDetail_Load);
         const bool freeArea = Replace(g_freeArea, "CMap::FreeArea", off::CMap::FreeArea, &FreeArea);
-        const bool farCreate = s.FarCreate && freeArea;
-        const bool farHorizon = s.FarHorizon && freeArea;
+        const bool farCreate = farSettings.FarCreate && freeArea;
+        const bool farHorizon = farSettings.FarHorizon && freeArea;
         const bool unload = freeArea && Replace(g_unload, "CMap::Unload", off::CMap::Unload, &Unload);
         if (freeArea && unload && Replace(g_freeRenderChunk, "CMap::FreeRenderChunk", off::CMap::FreeRenderChunk, &FreeRenderChunk))
         {
@@ -298,14 +301,18 @@ namespace wxl_modern_adt
             const bool preUpdate = (farCreate || farHorizon) && unload &&
                                    Replace(g_preUpdateAreas, "CMap::PreUpdateAreas", off::CMap::PreUpdateAreas, &PreUpdateAreas);
             if (farCreate && refs && preUpdate && Replace(g_purgeChunk, "CMapChunk::Purge", off::CMapChunk::Purge, &PurgeChunk))
-                native::g_far = {true, static_cast<float>(s.FarCreateMargin), static_cast<uint32_t>(s.FarCreatePerFrame), s.FarFree,
-                                 static_cast<float>(s.FarFreeAfter), static_cast<float>(s.FarFreeMargin)};
+                native::g_far = {true,
+                                 static_cast<float>(farSettings.FarCreateMargin),
+                                 static_cast<uint32_t>(farSettings.FarCreatePerFrame),
+                                 farSettings.FarFree,
+                                 static_cast<float>(farSettings.FarFreeAfter),
+                                 static_cast<float>(farSettings.FarFreeMargin)};
             // Far map objects on the horizon: the map's index in its loading screen, added after the client's horizon list.
             if (farHorizon && preUpdate &&
                 Replace(g_cullHorizonAreas, "CMapLowDetail::CullHorizonAreas", off::CMapLowDetail::CullHorizonAreas, &CullHorizonAreas))
             {
-                native::g_horizon = {true, static_cast<float>(s.FarHorizonRatio) / 1000.0f, static_cast<uint32_t>(s.FarHorizonMaxPlacements),
-                                     s.FarHorizonOcclusion};
+                native::g_horizon = {true, static_cast<float>(farSettings.FarHorizonRatio) / 1000.0f,
+                                     static_cast<uint32_t>(farSettings.FarHorizonMaxPlacements), farSettings.FarHorizonOcclusion};
             }
             // A split tile's layer count (in _tex0) for its ground clutter, and its _tex0 alpha scale for every
             // reader of the alpha and shadow textures' size.
@@ -374,10 +381,10 @@ namespace wxl_modern_adt
         const bool blendMeshes = freeArea;
         // Terrain chunks drawn through the stream buffers, their vertices made in ordinary memory (draw/StreamScratch.hpp): hooked
         // only when TerrainStreamScratch is on at start, before the settings are first followed.
-        if (!draw::streamscratch::Install(s.TerrainStreamScratch))
+        if (!draw::streamscratch::Install(diagnosticsSettings.TerrainStreamScratch))
             wxl::Log::Warn("terrain buffers: the stream buffers' locks not followed: chunks without buffers made in them, as the client does");
-        FollowSettings(s);
-        draw::terrainstats::Install(s.TerrainStats);
+        FollowSettings(nativeSettings, fogSettings, waterSettings, postSettings, diagnosticsSettings);
+        draw::terrainstats::Install(diagnosticsSettings.TerrainStats);
         if (draw::g_draw.layerPass || draw::g_draw.textureScale || draw::g_height.on || blendMeshes)
         {
             Replace(g_singleVertex, "CMapRenderChunk::RenderSinglePassVertexPixelShader",

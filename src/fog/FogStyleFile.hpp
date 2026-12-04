@@ -12,9 +12,6 @@
 
 namespace wxl_modern_adt::fog::styles
 {
-    /// The styles on or off (RetailFogStyles): off, the retail fog whatever the file says. Followed live.
-    void Configure(bool on);
-
     /// Once a frame, before the fog's record is made from `state`: the style at the camera applied to its fog columns.
     void Frame(WXL_LightState& state, int32_t mapId, float cameraX, float cameraY);
 

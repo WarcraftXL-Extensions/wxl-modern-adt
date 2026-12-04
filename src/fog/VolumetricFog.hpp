@@ -173,7 +173,7 @@ namespace wxl_modern_adt::fog::volumetric
 
     /// One of a frame's passes (noise, inject, integrate, apply), as wxl.gxnative takes it: its flags, groups
     /// (a compute pass's rect), inputs (the volumes) and its parameters: the block (`params`) or
-    /// none. `odd` picks the volumes of this frame (the others are the frame before's). fog/FogWall.cpp writes them in this
+    /// none. `odd` picks the volumes of this frame (the others are the frame before's). fog/FogWallNative.cpp writes them in this
     /// order through the service.
     struct Pass
     {

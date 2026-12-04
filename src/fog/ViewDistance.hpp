@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The view's end on retail maps: the client's far clip brought down to RetailViewDistance, and the fog's end ramp up to it.
+// The view's end on retail maps: the client's far clip brought down to the scene's RetailViewDistance, and the fog's end ramp
+// up to it.
 //
 // The cut (Wow.exe 3.3.5a 12340): World::s_farClip (0x00CD7748) is the one distance the world is drawn to. World::SetFarClip
 // (0x00780800, the farclip CVar's callback through CWorldParam::FarClip 0x0078D780) bounds it (World::ValidateFarClip
@@ -16,12 +17,13 @@
 
 namespace wxl_modern_adt::fog::view
 {
-    /// The view's end fog on or off (the extension's Enabled setting) and RetailViewDistance (0: the client's far clip),
-    /// followed live. The ramp's start (0.7 of the view's end), the sky cover and the closed maps (2706) are fixed.
-    void Configure(bool fog, float distance);
+    /// The view's end fog and the cut on or off (the extension's Enabled setting), followed live. The ramp's start (0.7 of the
+    /// view's end), the sky cover and the closed maps (2706) are fixed.
+    void Configure(bool enabled);
 
-    /// Each world frame: on a retail map (`retail`), the client's far clip brought to RetailViewDistance (never above the
-    /// client's own); elsewhere, or with it 0, the client's given back.
+    /// Each world frame: on a retail map (`retail`), the client's far clip brought to the scene's RetailViewDistance, read from
+    /// its fog state (wxl.scene.fog; its default while the state is not there; never above the client's own); elsewhere, or
+    /// with it 0, the client's given back.
     void Update(bool retail);
 
     /// Whether the sky is covered by the view's end colour now (while the client's far clip is cut short:

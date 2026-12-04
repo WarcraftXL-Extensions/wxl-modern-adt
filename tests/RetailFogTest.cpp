@@ -187,7 +187,7 @@ namespace
     }
 
     /// FogHeightCoefficients all 0: read as the line, the main density under FogHeight and the height density
-    /// over it; read literally (RetailFogLinearHeightCurve off), the height density at every height.
+    /// over it; read literally (the scene's RetailFogLinearHeightCurve off), the height density at every height.
     void ZeroCurve()
     {
         RecordNotes notes;

@@ -133,7 +133,8 @@ wxl_add_stock_test(wxl-modern-adt-layer-pass SOURCES LayerPassTest.cpp ${WXL_MOD
 target_include_directories(wxl-modern-adt-layer-pass PRIVATE "${PROJECT_SOURCE_DIR}/src")
 # What the drawing features meet over corpora of maps, every chunk past four layers decoded as the pass decodes it
 # (WXL_CORPUS_DIR, folders separated by ';'; skipped without).
-add_executable(wxl-modern-adt-draw-corpus DrawCorpus.cpp ${PROJECT_SOURCE_DIR}/src/draw/ExtraAlpha.cpp)
+add_executable(wxl-modern-adt-draw-corpus DrawCorpus.cpp DrawCorpusTile.cpp DrawCorpusBlend.cpp DrawCorpusHeight.cpp
+               ${PROJECT_SOURCE_DIR}/src/draw/ExtraAlpha.cpp)
 set_target_properties(wxl-modern-adt-draw-corpus PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON
     MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 target_compile_definitions(wxl-modern-adt-draw-corpus PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX _CRT_SECURE_NO_WARNINGS)
@@ -212,7 +213,8 @@ endif()
 
 # The retail water: its formulas against numbers from the disassembly. Given a folder of built programs as an argument, it also
 # runs them in the program interpreter (none is built in this version).
-wxl_add_unit_test(wxl-modern-adt-retail-water SOURCES RetailWaterTest.cpp ${PROJECT_SOURCE_DIR}/src/water/WaterModel.cpp
+wxl_add_unit_test(wxl-modern-adt-retail-water SOURCES RetailWaterTest.cpp RetailWaterNative.cpp RetailWaterPixel.cpp
+                  RetailWaterSurface.cpp ${PROJECT_SOURCE_DIR}/src/water/WaterModel.cpp
                   ${PROJECT_SOURCE_DIR}/src/water/NativeWater.cpp
                   INCLUDE ${PROJECT_SOURCE_DIR}/src)
 set(WXL_DB2_SOURCE "$ENV{WXL_DB2_SOURCE}" CACHE PATH "The wxl-db2 source folder, for the sound emitters' and water effects' tests against the retail tables")
@@ -241,7 +243,8 @@ set_tests_properties(wxl-modern-adt-sound-emitters PROPERTIES ENVIRONMENT "WXL_S
 # (WXL_MAP_LIGHTS: _lgt.wdt paths, ';' between) each read whole and checked against its tiles.
 set(WXL_MAP_LIGHTS "$ENV{WXL_MAP_LIGHTS}" CACHE STRING "Retail _lgt.wdt files (';' between) for the map lights' test")
 string(REPLACE ";" "\\;" WXL_MAP_LIGHTS_LIST "${WXL_MAP_LIGHTS}")
-wxl_add_unit_test(wxl-modern-adt-map-lights SOURCES MapLightsTest.cpp LINK wxl-modern-adt-maplight)
+wxl_add_unit_test(wxl-modern-adt-map-lights SOURCES MapLightsTest.cpp MapLightsReaderTest.cpp MapLightsTermsTest.cpp
+                  MapLightsGridTest.cpp MapLightsKeptTest.cpp LINK wxl-modern-adt-maplight)
 set_tests_properties(wxl-modern-adt-map-lights PROPERTIES ENVIRONMENT "WXL_MAP_LIGHTS=${WXL_MAP_LIGHTS_LIST}")
 
 # The retail water's own Direct3D 9 calls on a real hardware device (skipped, code 77, without one): the scene's copy and

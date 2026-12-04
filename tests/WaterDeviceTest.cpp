@@ -30,7 +30,7 @@ namespace
 
     namespace water = wxl_modern_adt::water;
 
-    /// What src/water/RetailWater.cpp holds as kAti2Swapped: proved here on the GPU.
+    /// What src/water/WaterDraw.cpp holds as kAti2Swapped: proved here on the GPU.
     constexpr bool kAti2SwappedExpected = true;
 
     /// A BC5 block: X all `x`, Y all `y` (each BC4 half its two endpoints the value, every index 0).
@@ -234,7 +234,7 @@ int main()
     VirtualProtect(&vtable[16], 2 * sizeof(void*), old, &old);
 
     // The BC5 normal maps: ATI2 asked of the GPU; a 4 x 4 block of X 255, Y 0 made as ATI2 (when it is there) and decoded,
-    // each drawn: which channel the GPU gives X in (RetailWater.cpp kAti2Swapped). Managed: kept across the Reset below.
+    // each drawn: which channel the GPU gives X in (WaterDraw.cpp kAti2Swapped). Managed: kept across the Reset below.
     const bool ati2 = device::Ati2Supported(dev);
     water::Bc5Image known;
     known.width = known.height = 4;
@@ -250,7 +250,7 @@ int main()
     Check(drawnDecoded && dr == 255 && dg == 0, "a decoded BC5 block draws X in red, Y in green");
     if (ati2)
         Check(drawnNative && ((nr == 255 && ng == 0) || (nr == 0 && ng == 255)) && (nr == 255) == !kAti2SwappedExpected,
-              "an ATI2 block draws its X in the channel RetailWater.cpp expects (kAti2Swapped)");
+              "an ATI2 block draws its X in the channel WaterDraw.cpp expects (kAti2Swapped)");
     device::BindNormal(dev, decoded);
     IDirect3DBaseTexture9* onSlot = nullptr;
     dev->GetTexture(device::kNormalSlot, &onSlot);

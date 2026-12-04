@@ -55,7 +55,14 @@ list(REMOVE_ITEM WXL_MODERN_ADT_SRC ${WXL_MODERN_ADT_MAPLIGHT})
 wxl_add_extension(wxl-modern-adt
     SOURCES ${WXL_MODERN_ADT_SRC}
     MANIFEST wxl.json
-    SETTINGS src/ModernAdtSettings.hpp
+    SETTINGS src/native/NativeSettings.hpp
+             src/far/FarSettings.hpp
+             src/fog/FogSettings.hpp
+             src/water/WaterSettings.hpp
+             src/sound/SoundSettings.hpp
+             src/post/PostSettings.hpp
+             src/draw/DiagnosticsSettings.hpp
+             src/maplight/MapLightSettings.hpp
     LINK WarcraftXL::offsets wxl-modern-adt-format wxl-modern-adt-far wxl-modern-adt-sound wxl-modern-adt-maplight)
 target_include_directories(wxl-modern-adt PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 
