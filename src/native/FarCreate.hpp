@@ -6,7 +6,7 @@
 
 #include "bind/SplitArea.hpp"
 #include "far/Defer.hpp"
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 
 #include <cstdint>
 
@@ -24,7 +24,7 @@ namespace wxl_modern_adt::native
     inline FarConfig g_far;
 
     /// The area's _obj1 is in: its table made (doodad levels, chunk tops) and its buffer freed. Nothing without one.
-    void TakeFarFile(gen::CMapArea* area, bind::SplitArea& split);
+    void TakeFarFile(client::CMapArea* area, bind::SplitArea& split);
 
     /// The area goes: its table and any of its chunks still listed.
     void ReleaseFarTable(bind::SplitArea& split);
@@ -34,10 +34,10 @@ namespace wxl_modern_adt::native
     class FarPlan
     {
     public:
-        FarPlan(gen::CMapChunk* chunk, gen::CMapArea* area, const bind::SplitArea* split, const uint32_t* refs, uint32_t count);
+        FarPlan(client::CMapChunk* chunk, client::CMapArea* area, const bind::SplitArea* split, const uint32_t* refs, uint32_t count);
         bool Waits(uint32_t position) const { return m_active && m_list.state[position] == distance::ChunkList::kWaiting; }
         /// A ref CreateRefs made (or left out: link null).
-        void Made(uint32_t position, gen::CMapBaseObjLink* link, gen::CMapDoodadDef* def);
+        void Made(uint32_t position, client::CMapBaseObjLink* link, client::CMapDoodadDef* def);
         /// The chunk listed when any ref waits.
         void Finish();
 
@@ -51,7 +51,7 @@ namespace wxl_modern_adt::native
     void FarPass();
 
     /// A chunk the client purges: its list forgotten.
-    void FarChunkPurged(gen::CMapChunk* chunk);
+    void FarChunkPurged(client::CMapChunk* chunk);
 
     /// The map ends: its tally in the log, every list and check forgotten.
     void FarMapEnd();
@@ -60,5 +60,5 @@ namespace wxl_modern_adt::native
     const distance::Counters& FarCounters();
 
     /// The model key of a split tile's doodad ref (its FileDataID, else its name's hash).
-    uint64_t FarModelKey(const gen::CMapArea* area, uint32_t ref);
+    uint64_t FarModelKey(const client::CMapArea* area, uint32_t ref);
 }

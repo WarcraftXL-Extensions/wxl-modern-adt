@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // CMapRenderChunk::RenderSinglePassPixelShader with each layer at its texture's scale and the layers past four laid over the four.
 
-// baseline: gen/CMapRenderChunk_RenderSinglePassPixelShader.gen.cpp 0xeae84ddb4dba7f20
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 #include "draw/Gx.hpp"
 #include "draw/LayerPass.hpp"
 
@@ -22,7 +21,7 @@
 
 namespace wxl_modern_adt::native
 {
-    using namespace wxl_modern_adt::gen;
+    using namespace wxl_modern_adt::client;
 
     namespace
     {

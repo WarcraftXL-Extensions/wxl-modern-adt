@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // CWorldScene::UpdateOcclusion (solid chunks first into the occlusion buffer) with the file's 8x8 holes (limits/Holes.hpp).
 
-// baseline: gen/CWorldScene_UpdateOcclusion.gen.cpp 0xf51a124c4932f052
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 #include "limits/Holes.hpp"
 
 #include <new>
@@ -16,7 +15,7 @@
 
 namespace wxl_modern_adt::native
 {
-    using namespace wxl_modern_adt::gen;
+    using namespace wxl_modern_adt::client;
 
     namespace
     {

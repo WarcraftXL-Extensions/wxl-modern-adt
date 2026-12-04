@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // CMap::CreateMapObjDef: a tile's MODF placement and a far map object's (MLMD, MLMX), the placement's scale in its matrix.
 
-// baseline: gen/CMap_CreateMapObjDef_007BF460.gen.cpp 0x0328faf8eb8b44e9
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 #include "bind/LowDetail.hpp"
 #include "bind/MapObjScale.hpp"
 #include "native/MapObjDefs.hpp"
@@ -19,7 +18,7 @@
 
 namespace wxl_modern_adt::native
 {
-    using namespace wxl_modern_adt::gen;
+    using namespace wxl_modern_adt::client;
 
     namespace
     {

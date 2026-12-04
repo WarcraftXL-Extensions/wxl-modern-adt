@@ -20,11 +20,11 @@ namespace wxl_modern_adt::bind
         constexpr uint32_t kMcdd = 0x4D434444;
 
         /// A sub-chunk of a split tile's root MCNK of `size` bytes, or null.
-        const uint8_t* RootSub(const gen::CMapChunk* chunk, uint32_t tag, uint32_t size)
+        const uint8_t* RootSub(const client::CMapChunk* chunk, uint32_t tag, uint32_t size)
         {
             if (!chunk->m_chunkInfoBeginPtr || !SplitOfChunk(chunk))
                 return nullptr;
-            const auto* head = reinterpret_cast<const gen::SIffChunk*>(chunk->m_chunkInfoBeginPtr);
+            const auto* head = reinterpret_cast<const client::SIffChunk*>(chunk->m_chunkInfoBeginPtr);
             const std::span<const uint8_t> mcnk(reinterpret_cast<const uint8_t*>(&head->m_data), head->m_size);
             for (const wxl::formats::Chunk& sub : wxl::formats::Chunks(mcnk, kMcnkHeader))
                 if (sub.tag == tag)
@@ -33,12 +33,12 @@ namespace wxl_modern_adt::bind
         }
     }
 
-    const uint16_t* ExtraLayerBits(const gen::CMapChunk* chunk)
+    const uint16_t* ExtraLayerBits(const client::CMapChunk* chunk)
     {
         return reinterpret_cast<const uint16_t*>(RootSub(chunk, kMptx, 16));
     }
 
-    const uint8_t* NoDoodadCells(const gen::CMapChunk* chunk)
+    const uint8_t* NoDoodadCells(const client::CMapChunk* chunk)
     {
         if (const uint8_t* mcdd = RootSub(chunk, kMcdd, 8))
             return mcdd;
@@ -47,11 +47,11 @@ namespace wxl_modern_adt::bind
 
     bool HasDoodad(uint32_t id)
     {
-        const auto& list = *reinterpret_cast<const gen::TSGrowableArray_CDetailDoodadData_ptr*>(wxl::offsets::CDetailDoodad::s_doodadList);
+        const auto& list = *reinterpret_cast<const client::TSGrowableArray_CDetailDoodadData_ptr*>(wxl::offsets::CDetailDoodad::s_doodadList);
         return id < list.m_count && list.m_data[id];
     }
 
-    void FillDoodadSlots(const gen::GroundEffectTextureRec* record, int32_t (&doodads)[16])
+    void FillDoodadSlots(const client::GroundEffectTextureRec* record, int32_t (&doodads)[16])
     {
         int32_t weights[4];
         uint32_t total = 0;

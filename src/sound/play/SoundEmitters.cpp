@@ -6,7 +6,7 @@
 #include "sound/play/SoundEmitters.hpp"
 #include "sound/Emitters.hpp"
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 
 #include "wxl/Db2.hpp"
 #include "wxl/Hook.hpp"
@@ -31,8 +31,8 @@ namespace wxl_modern_adt::sound
 {
     namespace
     {
-        using gen::CMapChunk;
-        using gen::SE2SoundKitObject;
+        using client::CMapChunk;
+        using client::SE2SoundKitObject;
 
         // SE2SoundKitProperties (SoundInterface2.h, 0xE8 bytes), as CreateSoundEmitters fills it after ResetToDefaults
         // (0x004C5990): m_coneOrientation (+0x58) the emitter's second vector, m_forceLoop (+0xE4) 1.

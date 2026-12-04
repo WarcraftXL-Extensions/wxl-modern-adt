@@ -10,7 +10,7 @@
 
 namespace wxl_modern_adt::bind
 {
-    using namespace gen;
+    using namespace client;
 
     namespace
     {

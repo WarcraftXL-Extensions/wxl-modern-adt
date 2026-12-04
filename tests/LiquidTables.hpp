@@ -5,7 +5,7 @@
 #pragma once
 
 #include "LiquidRows.hpp"
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 
 #include "wxl/offsets/Liquid.hpp"
 #include "wxl/offsets/free/G.hpp"
@@ -17,7 +17,7 @@
 
 namespace liquid_tables
 {
-    using namespace wxl_modern_adt::gen;
+    using namespace wxl_modern_adt::client;
     namespace off = wxl::offsets;
 
     struct Tables

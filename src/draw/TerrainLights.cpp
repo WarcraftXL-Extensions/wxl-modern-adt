@@ -6,7 +6,7 @@
 #include "draw/Gx.hpp"
 #include "draw/OwnPrograms.hpp"
 #include "draw/Programs.hpp"
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 #include "lights/MapLightUse.hpp"
 
 #include "wxl/Hook.hpp"
@@ -50,9 +50,9 @@ namespace wxl_modern_adt::draw::terrainlights
         /// The least corner in box[0..2], the greatest in box[3..5]; false when a chunk has no heights or one that is not finite.
         bool GroundBox(const void* renderChunk, float (&box)[6])
         {
-            const auto* rc = static_cast<const gen::CMapRenderChunk*>(renderChunk);
+            const auto* rc = static_cast<const client::CMapRenderChunk*>(renderChunk);
             bool any = false;
-            for (const gen::CMapChunk* chunk : rc->m_mapChunks) {
+            for (const client::CMapChunk* chunk : rc->m_mapChunks) {
                 if (!chunk)
                     continue;
                 const float* h = chunk->m_height;
@@ -91,14 +91,14 @@ namespace wxl_modern_adt::draw::terrainlights
         {
             if (!renderChunk)
                 return;
-            const void* bound = draw::gx::State(gen::GxRs_VertexShader);
+            const void* bound = draw::gx::State(client::GxRs_VertexShader);
             const auto* table = reinterpret_cast<const void* const*>(off::CMap::vertexShader_Terrain);
             int index = -1;
             for (int k = 0; k < 128 && index < 0; ++k)
                 index = bound && table[k] == bound ? k : -1;
             if (index < 0)
                 return;
-            gen::CGxShader* ours = draw::programs::TerrainLightsVertex(static_cast<uint32_t>(index) & 63u);
+            client::CGxShader* ours = draw::programs::TerrainLightsVertex(static_cast<uint32_t>(index) & 63u);
             if (!ours) {
                 if (!g_refusedTold) {
                     g_refusedTold = true;
@@ -120,8 +120,8 @@ namespace wxl_modern_adt::draw::terrainlights
             const uint32_t count = map->InChunk(box, camera, rows.lights, kMaxLights);
             rows.count[0] = static_cast<float>(count);
             rows.count[1] = rows.count[2] = rows.count[3] = 0.0f;
-            draw::gx::Rows(gen::GxSh_Vertex, kCountRow, reinterpret_cast<const float*>(&rows), 1 + 4 * count);
-            draw::gx::Bind(gen::GxRs_VertexShader, ours);
+            draw::gx::Rows(client::GxSh_Vertex, kCountRow, reinterpret_cast<const float*>(&rows), 1 + 4 * count);
+            draw::gx::Bind(client::GxRs_VertexShader, ours);
         }
 
         void __cdecl SetVertexShader(void* renderChunk, int32_t layerCount, int32_t a3)

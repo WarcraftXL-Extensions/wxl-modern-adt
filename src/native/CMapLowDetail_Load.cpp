@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // CMapLowDetail::Load by tag: the areas' MARE and MAHO wherever the file keeps them, far map objects by FileDataID.
 
-// baseline: gen/CMapLowDetail_Load.gen.cpp 0xdde57ae7b4739210
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 #include "bind/FileCheck.hpp"
 #include "bind/FileNames.hpp"
 #include "bind/LowDetail.hpp"
@@ -25,7 +24,7 @@
 
 namespace wxl_modern_adt::native
 {
-    using namespace wxl_modern_adt::gen;
+    using namespace wxl_modern_adt::client;
 
     namespace
     {

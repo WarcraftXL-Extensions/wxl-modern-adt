@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // CWorldScene::UpdateViewerLiquid with particles only for types the client's particulate can place (bind/LiquidMaterials).
 
-// baseline: gen/CWorldScene_UpdateViewerLiquid.gen.cpp 0x0252d65472e5b66c
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 #include "bind/LiquidMaterials.hpp"
 #include "bind/Liquids.hpp"
 
@@ -23,7 +22,7 @@
 
 namespace wxl_modern_adt::native
 {
-    using namespace wxl_modern_adt::gen;
+    using namespace wxl_modern_adt::client;
 
     namespace
     {

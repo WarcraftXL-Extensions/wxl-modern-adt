@@ -3,7 +3,7 @@
 
 #pragma once
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 
 #include <cstdint>
 #include <cstring>
@@ -18,10 +18,10 @@ namespace test
 
     struct Chunk
     {
-        wxl_modern_adt::gen::SMChunk header{};
-        wxl_modern_adt::gen::CMapChunk chunk{};
+        wxl_modern_adt::client::SMChunk header{};
+        wxl_modern_adt::client::CMapChunk chunk{};
         float heights[145]{};
-        wxl_modern_adt::gen::SMLayer layers[8]{};
+        wxl_modern_adt::client::SMLayer layers[8]{};
         uint16_t lowQuality[8]{};
 
         Chunk()

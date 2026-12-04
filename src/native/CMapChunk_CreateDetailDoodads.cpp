@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // CMapChunk::CreateDetailDoodads on the layers, effect maps and 8x8 holes where the files keep them.
 
-// baseline: gen/CMapChunk_CreateDetailDoodads.gen.cpp 0xd8084ae4b5890fb3
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 #include "bind/ChunkLayers.hpp"
 #include "bind/GroundEffects.hpp"
 #include "limits/Holes.hpp"
@@ -27,7 +26,7 @@
 
 namespace wxl_modern_adt::native
 {
-    using namespace wxl_modern_adt::gen;
+    using namespace wxl_modern_adt::client;
 
     namespace
     {

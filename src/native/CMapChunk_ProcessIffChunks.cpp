@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // CMapChunk::ProcessIffChunks with split tiles: root MCNK i, then _tex0 MCNK i, by tag where they lie.
 
-// baseline: gen/CMapChunk_ProcessIffChunks.gen.cpp 0x90ed2cd4a0cea06e
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 #include "bind/ChunkLayers.hpp"
 #include "bind/SplitTile.hpp"
 
@@ -12,7 +11,7 @@
 
 namespace wxl_modern_adt::native
 {
-    using namespace wxl_modern_adt::gen;
+    using namespace wxl_modern_adt::client;
 
     namespace
     {

@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // CMapChunk::LoadDetailDoodadModels on the layers a chunk holds (a split tile's in its _tex0) and the doodads its table has.
 
-// baseline: gen/CMapChunk_LoadDetailDoodadModels.gen.cpp 0xcc5dc9155d5d2442
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 #include "bind/ChunkLayers.hpp"
 #include "bind/GroundEffects.hpp"
 
@@ -14,7 +13,7 @@
 
 namespace wxl_modern_adt::native
 {
-    using namespace wxl_modern_adt::gen;
+    using namespace wxl_modern_adt::client;
 
     namespace
     {

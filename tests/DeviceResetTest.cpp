@@ -53,7 +53,7 @@ int main()
     // The guard, on a made-up CGxTex: +0x38 the Direct3D texture while +0x5B is 0; nothing while it is 1.
     alignas(8) uint8_t tex[0x80] = {};
     uint8_t notD3d[0x80] = {};
-    auto* gxTex = reinterpret_cast<gen::CGxTex*>(tex);
+    auto* gxTex = reinterpret_cast<client::CGxTex*>(tex);
     void* const real = reinterpret_cast<void*>(0x1234);
     std::memcpy(tex + 0x38, &real, sizeof real);
     Check(!draw::NeedsCreation(gxTex) && draw::D3dTexture(gxTex) == real, "a made device texture: its +0x38 is the Direct3D texture");

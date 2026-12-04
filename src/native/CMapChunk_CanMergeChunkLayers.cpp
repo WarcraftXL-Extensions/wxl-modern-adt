@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // CMapChunk::CanMergeChunkLayers on the layers each chunk holds (a split tile's in its _tex0).
 
-// baseline: gen/CMapChunk_CanMergeChunkLayers.gen.cpp 0x465e93b9021f42e6
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 #include "bind/ChunkLayers.hpp"
 #include "draw/LayerPass.hpp"
 
@@ -13,7 +12,7 @@
 
 namespace wxl_modern_adt::native
 {
-    using namespace wxl_modern_adt::gen;
+    using namespace wxl_modern_adt::client;
 
     namespace
     {

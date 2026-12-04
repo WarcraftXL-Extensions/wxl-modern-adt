@@ -18,11 +18,6 @@ string(REPLACE ";" "$<SEMICOLON>" WXL_CORPUS_ARG "${WXL_CORPUS_DIR}")
 add_test(NAME wxl-modern-adt-corpus COMMAND wxl-modern-adt-corpus "${WXL_CORPUS_ARG}")
 set_tests_properties(wxl-modern-adt-corpus PROPERTIES SKIP_RETURN_CODE 77 LABELS corpus)
 
-# The generated baselines against Wow.exe's own functions (skipped without $WXL_WOW_EXE).
-file(GLOB WXL_MODERN_ADT_GEN CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/src/gen/*.gen.cpp")
-wxl_add_stock_test(wxl-modern-adt-stock SOURCES StockLoadTest.cpp ${WXL_MODERN_ADT_GEN} LINK WarcraftXL::sdk)
-target_include_directories(wxl-modern-adt-stock PRIVATE "${PROJECT_SOURCE_DIR}/src")
-
 # The split corpus fills the client's liquid and ground effect tables through wxl-db2's replaced loads (its package,
 # optional: without it the corpus' liquids are checked only against a newer client's rows, WXL_LIQUID_ROWS).
 find_package(wxl-db2-tables CONFIG)

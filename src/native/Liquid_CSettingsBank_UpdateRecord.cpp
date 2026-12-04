@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Liquid::CSettingsBank::UpdateRecord filling the chosen material's settings, each name within the client's buffer (bind/LiquidMaterials).
 
-// baseline: gen/Liquid_CSettingsBank_UpdateRecord.gen.cpp 0x0ec5ee73f8c29137
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 #include "bind/LiquidFrames.hpp"
 #include "bind/LiquidMaterials.hpp"
 
@@ -13,7 +12,7 @@
 
 namespace wxl_modern_adt::native
 {
-    using namespace wxl_modern_adt::gen;
+    using namespace wxl_modern_adt::client;
 
     namespace
     {

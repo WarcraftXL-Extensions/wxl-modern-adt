@@ -2,9 +2,8 @@
 // CMapRenderChunk::RenderSinglePassVertexPixelShader with each layer at its texture's scale, the layers past four laid over the
 // four, the height blend's own program on maps flagged for it, and the blend meshes its chunks list.
 
-// baseline: gen/CMapRenderChunk_RenderSinglePassVertexPixelShader.gen.cpp 0x13473837104a211d
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 #include "draw/BlendMeshes.hpp"
 #include "draw/Gx.hpp"
 #include "draw/Heights.hpp"
@@ -22,7 +21,7 @@
 
 namespace wxl_modern_adt::native
 {
-    using namespace wxl_modern_adt::gen;
+    using namespace wxl_modern_adt::client;
 
     namespace
     {

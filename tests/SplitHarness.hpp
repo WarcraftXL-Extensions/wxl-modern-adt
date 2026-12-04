@@ -5,7 +5,7 @@
 
 #include "FakeClient.hpp"
 #include "bind/ChunkLayers.hpp"
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 #include "native/Natives.hpp"
 
 #include "wxl/offsets/CGxDevice.hpp"
@@ -21,7 +21,7 @@
 namespace harness
 {
     using namespace wxl_modern_adt;
-    using namespace wxl_modern_adt::gen;
+    using namespace wxl_modern_adt::client;
     namespace off = wxl::offsets;
 
     // --- textures: the names LoadTextures is given, the file LoadTerrainTexture opens for each ---

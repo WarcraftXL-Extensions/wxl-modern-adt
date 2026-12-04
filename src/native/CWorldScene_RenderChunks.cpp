@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // CWorldScene::RenderChunks with the ground of a map flagged upside down drawn facing down.
 
-// baseline: gen/CWorldScene_RenderChunks.gen.cpp 0x51900a59e4919dae
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 #include "draw/Gx.hpp"
 #include "draw/LayerPass.hpp"
 
@@ -21,7 +20,7 @@
 
 namespace wxl_modern_adt::native
 {
-    using namespace wxl_modern_adt::gen;
+    using namespace wxl_modern_adt::client;
 
     namespace
     {

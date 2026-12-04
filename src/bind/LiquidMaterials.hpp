@@ -3,7 +3,7 @@
 
 #pragma once
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 
 #include <cstdint>
 
@@ -40,27 +40,27 @@ namespace wxl_modern_adt::bind
     /// emissive, animation); when its fifth is animated (a "%d" name) the client's water draws it over that texture and
     /// the procedural depths, when its sixth is, the client's magma, the one of the WMO slime, opaque over its shore colour
     /// texture (the animation is a normal map).
-    MaterialChoice ChooseMaterial(uint32_t type, const gen::LiquidTypeRec* row, const gen::LiquidMaterialRec* material);
+    MaterialChoice ChooseMaterial(uint32_t type, const client::LiquidTypeRec* row, const client::LiquidMaterialRec* material);
 
     /// The integers and floats the chosen material reads. A row the client's materials draw as they are keeps its own.
     /// A surface liquid of the newer vertex format orders its floats as (scale, angle in degrees, speed) triplets and
     /// holds colours or other numbers in its integers: the client's magma would read its scale and angle as a scroll
     /// speed (1 and 90 texture lengths a second) and its water a scale of 0.003 and a frame period of 0, so the magma
     /// takes the first triplet's speed along its angle and the water the client's own water numbers.
-    void SettingsValues(const MaterialChoice& choice, const gen::LiquidTypeRec* row, int32_t (&ints)[4], float (&floats)[18]);
+    void SettingsValues(const MaterialChoice& choice, const client::LiquidTypeRec* row, int32_t (&ints)[4], float (&floats)[18]);
 
     /// Whether a client material reads a texture slot of its settings.
     bool MaterialReads(uint32_t material, uint32_t slot);
 
     /// The name the chosen material's slot gets: the row's texture of the slot, the one `choice.source` names, or "".
-    const char* SlotName(const MaterialChoice& choice, const gen::LiquidTypeRec* row, uint32_t slot);
+    const char* SlotName(const MaterialChoice& choice, const client::LiquidTypeRec* row, uint32_t slot);
 
     /// A texture name copied into the client's 128-byte buffer: cut to 127 characters (logged once a type).
     void CopyTextureName(char (&to)[kTextureNameBytes], const char* from, uint32_t type);
 
     /// Whether the client's particulate can draw a type's particles: its slot index inside the client's table
     /// (logged once a type when not).
-    bool ParticlesDrawable(uint32_t type, const gen::LiquidTypeRec* row);
+    bool ParticlesDrawable(uint32_t type, const client::LiquidTypeRec* row);
 
     /// What the native liquid materials changed, for the log and the tests.
     struct MaterialCounts

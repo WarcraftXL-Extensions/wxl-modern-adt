@@ -4,7 +4,7 @@
 
 #pragma once
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 
 #include <cstdint>
 
@@ -20,7 +20,7 @@ namespace wxl_modern_adt::draw
 
     /// After a render chunk's terrain is drawn (vertex program path): the blend batches of its map chunks, each with
     /// its placed map object's material faded into the terrain under it; every state put back.
-    void DrawBlendMeshes(gen::CMapRenderChunk* renderChunk);
+    void DrawBlendMeshes(client::CMapRenderChunk* renderChunk);
 
     /// What the blend meshes met: batches drawn, and those left out by reason (each reason logged once).
     struct BlendCounters

@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // CMapRenderChunk::AllocLayerTexture at the tile's alpha scale (a split tile's _tex0 MAMP).
 
-// baseline: gen/CMapRenderChunk_AllocLayerTexture.gen.cpp 0x3df974b9c6923b7f
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 #include "bind/ChunkLayers.hpp"
 
 #include <new>
@@ -16,7 +15,7 @@
 
 namespace wxl_modern_adt::native
 {
-    using namespace wxl_modern_adt::gen;
+    using namespace wxl_modern_adt::client;
 
     namespace
     {

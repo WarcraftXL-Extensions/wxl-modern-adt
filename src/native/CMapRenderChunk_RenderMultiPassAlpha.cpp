@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // CMapRenderChunk::RenderMultiPassAlpha (no pixel programs) with each layer at its texture's scale.
 
-// baseline: gen/CMapRenderChunk_RenderMultiPassAlpha.gen.cpp 0xfc1903e824dfe33f
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 #include "draw/Gx.hpp"
 #include "draw/LayerPass.hpp"
 
@@ -23,7 +22,7 @@
 
 namespace wxl_modern_adt::native
 {
-    using namespace wxl_modern_adt::gen;
+    using namespace wxl_modern_adt::client;
 
     namespace
     {

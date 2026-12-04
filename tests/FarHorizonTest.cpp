@@ -6,7 +6,7 @@
 #include "Check.hpp"
 #include "FakeClient.hpp"
 #include "far/Records.hpp"
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 #include "native/FarHorizon.hpp"
 #include "native/Natives.hpp"
 
@@ -26,7 +26,7 @@
 namespace
 {
     using namespace wxl_modern_adt;
-    using namespace wxl_modern_adt::gen;
+    using namespace wxl_modern_adt::client;
     namespace off = wxl::offsets;
     namespace dist = wxl_modern_adt::distance;
     using test::Check;
@@ -113,7 +113,7 @@ namespace
     void ClearList()
     {
         auto& list = HorizonList();
-        list.m_linkoffset = 0x10C;  // CMapObjDef::m_horizonLink (Types.gen.hpp)
+        list.m_linkoffset = 0x10C;  // CMapObjDef::m_horizonLink (client/Types.hpp)
         list.m_terminator.m_prevLink = &list.m_terminator;
         list.m_terminator.m_next = reinterpret_cast<CMapObjDef*>(reinterpret_cast<uintptr_t>(&list.m_terminator) | 1);
     }

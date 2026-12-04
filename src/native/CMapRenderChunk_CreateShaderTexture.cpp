@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // CMapRenderChunk::CreateShaderTexture from the layers a chunk holds: the client's four into the alpha texture, sized by the tile's alpha scale.
 
-// baseline: gen/CMapRenderChunk_CreateShaderTexture.gen.cpp 0x417d9af713e8b44c
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 #include "bind/ChunkLayers.hpp"
 #include "draw/LayerPass.hpp"
 
@@ -15,7 +14,7 @@
 
 namespace wxl_modern_adt::native
 {
-    using namespace wxl_modern_adt::gen;
+    using namespace wxl_modern_adt::client;
 
     namespace
     {

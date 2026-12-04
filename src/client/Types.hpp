@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The client's types the generated functions name. Generated: do not edit. Held to Wow.exe 12340 by tests/stock.
+// The client's types and their layouts in Wow.exe 12340, as the replaced functions and the tests name them.
 
 #pragma once
 
@@ -11,7 +11,7 @@
 #pragma pack(push, 1)
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Winvalid-offsetof"
-namespace wxl_modern_adt::gen
+namespace wxl_modern_adt::client
 {
     namespace Blizzard::File
     {

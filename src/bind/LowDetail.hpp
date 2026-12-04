@@ -3,7 +3,7 @@
 
 #pragma once
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -16,8 +16,8 @@ namespace wxl_modern_adt::bind
     {
         uint32_t m_nameId;     ///< FileDataID of the map object (flag 0x8)
         uint32_t m_uniqueId;
-        gen::C3Vector m_position;
-        gen::C3Vector m_rotation;
+        client::C3Vector m_position;
+        client::C3Vector m_rotation;
         uint16_t m_flags;
         uint16_t m_doodadSet;
         uint16_t m_nameSet;
@@ -28,7 +28,7 @@ namespace wxl_modern_adt::bind
     /// A far map object's bounds (MLMX, 28 bytes), in world coordinates (x north, y west, z up), and its radius.
     struct FarMapObjectBounds
     {
-        gen::CAaBox m_box;
+        client::CAaBox m_box;
         float m_radius;
     };
     static_assert(sizeof(FarMapObjectBounds) == 28);
@@ -41,7 +41,7 @@ namespace wxl_modern_adt::bind
         uint32_t mapObjNamesSize = 0;
         uint32_t* mapObjNameOffsets = nullptr; ///< MWID
         uint32_t mapObjNameCount = 0;
-        gen::SMMapObjDef* mapObjDefs = nullptr; ///< MODF
+        client::SMMapObjDef* mapObjDefs = nullptr; ///< MODF
         uint32_t mapObjDefCount = 0;
         uint32_t* areaOffsets = nullptr;       ///< MAOF: 4096 absolute offsets of MARE headers
         const FarMapObjectDef* farDefs = nullptr;         ///< MLMD

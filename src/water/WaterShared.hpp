@@ -5,7 +5,7 @@
 #pragma once
 
 #include "draw/PassClock.hpp"
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 #include "water/NativeWater.hpp"
 #include "water/WaterModel.hpp"
 
@@ -25,14 +25,14 @@ namespace wxl_modern_adt::water::detail
     inline constexpr uint32_t kFirstRow = 8, kRows = 14;
 
     using DrawFn = void(__fastcall*)(void* self, void* edx, void* env, void* geom, void* anim, void* camera, void* world,
-                                     void* sphere, gen::Liquid::CMaterialSettings* settings);
+                                     void* sphere, client::Liquid::CMaterialSettings* settings);
 
     void __fastcall DrawSpec(void* self, void* edx, void* env, void* geom, void* anim, void* camera, void* world, void* sphere,
-                             gen::Liquid::CMaterialSettings* settings);
+                             client::Liquid::CMaterialSettings* settings);
     void __fastcall DrawNoSpec(void* self, void* edx, void* env, void* geom, void* anim, void* camera, void* world, void* sphere,
-                               gen::Liquid::CMaterialSettings* settings);
+                               client::Liquid::CMaterialSettings* settings);
     void __fastcall DrawMagma(void* self, void* edx, void* env, void* geom, void* anim, void* camera, void* world, void* sphere,
-                              gen::Liquid::CMaterialSettings* settings);
+                              client::Liquid::CMaterialSettings* settings);
     extern wxl::Hook<DrawFn> g_drawSpec, g_drawNoSpec, g_drawMagma;
 
     extern bool g_on;
@@ -130,7 +130,7 @@ namespace wxl_modern_adt::water::detail
     /// What a type's water reads, found once a settings record and told at its first draw.
     struct TypeInfo
     {
-        const gen::Liquid::CMaterialSettings* settings = nullptr;
+        const client::Liquid::CMaterialSettings* settings = nullptr;
         uint32_t type = 0;
         const char* name = "";
         float coefficient[4] = {0.0f, 1.0f, 0.0f, 0.0f};   // identity when the retail row is not there
@@ -168,13 +168,13 @@ namespace wxl_modern_adt::water::detail
 
     void ReadFlow(TypeInfo& info);
     void TellFlow(const TypeInfo& info, float speedA, float speedB, float flow);
-    TypeInfo& InfoOf(const gen::Liquid::CMaterialSettings* settings);
+    TypeInfo& InfoOf(const client::Liquid::CMaterialSettings* settings);
 
-    gen::CGxTex* TextureOf(const char* name, void*& handle, bool& tried);
+    client::CGxTex* TextureOf(const char* name, void*& handle, bool& tried);
     void ReleaseNatives();
     IDirect3DTexture9* NativeNormalOf(const char* name);
-    gen::CGxTex* NormalMapOf(TypeInfo& info);
-    gen::CGxTex* FoamOf(TypeInfo& info, float& weight);
+    client::CGxTex* NormalMapOf(TypeInfo& info);
+    client::CGxTex* FoamOf(TypeInfo& info, float& weight);
     void TellType(TypeInfo& info, bool spec, const WXL_LightState& light, const Colours& colours, const WXL_SceneFrame& frame);
 
     bool SlotSettled(uint32_t slot);

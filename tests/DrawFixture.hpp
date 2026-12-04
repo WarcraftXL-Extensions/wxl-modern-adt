@@ -4,7 +4,7 @@
 #pragma once
 
 #include "StockImage.hpp"
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 
 #include "wxl/offsets/CGxDevice.hpp"
 #include "wxl/offsets/CMap.hpp"
@@ -28,7 +28,7 @@
 
 namespace drawfx
 {
-    using namespace wxl_modern_adt::gen;
+    using namespace wxl_modern_adt::client;
     namespace off = wxl::offsets;
 
     inline std::vector<std::string> g_log;

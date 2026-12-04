@@ -2,9 +2,8 @@
 // CMapArea::ProcessIffChunks with split tiles: the root's tables as the client reads them, the others where _tex0 and _obj0 keep them.
 // A tile that cannot be read (a root cut short, no chunk index and no state for it, no chunk) is refused whole.
 
-// baseline: gen/CMapArea_ProcessIffChunks.gen.cpp 0x2ae4147abfb9053c
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 #include "bind/FileNames.hpp"
 #include "bind/SplitTile.hpp"
 #include "draw/Heights.hpp"
@@ -23,7 +22,7 @@
 
 namespace wxl_modern_adt::native
 {
-    using namespace wxl_modern_adt::gen;
+    using namespace wxl_modern_adt::client;
 
     namespace
     {

@@ -5,7 +5,7 @@
 
 #include "far/Defer.hpp"
 #include "far/Select.hpp"
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 
 #include <cstdint>
 #include <string>
@@ -34,7 +34,7 @@ namespace wxl_modern_adt::native::far_state
     distance::View CurrentView();
 
     /// A chunk's box as the client holds it.
-    void BoxOf(const gen::CMapChunk* chunk, float (&box)[6]);
+    void BoxOf(const client::CMapChunk* chunk, float (&box)[6]);
 
     /// The current count of waiting refs into the peak.
     inline void NotePeak(distance::Counters& c)

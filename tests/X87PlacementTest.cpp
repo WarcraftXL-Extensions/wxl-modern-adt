@@ -34,7 +34,7 @@ namespace
     namespace stock = wxl::stock;
     namespace off = wxl::offsets;
     namespace native = wxl_modern_adt::native;
-    using namespace wxl_modern_adt::gen;
+    using namespace wxl_modern_adt::client;
     using test::Chunk;
     using test::x87::Rng;
     using test::x87::Show;

@@ -6,7 +6,7 @@
 
 #include "FarModels.hpp"
 #include "far/Records.hpp"
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 
 #include "wxl/offsets/C44Matrix.hpp"
 #include "wxl/offsets/CM2Shared.hpp"
@@ -21,15 +21,15 @@ namespace test::farfiles
     namespace off = wxl::offsets;
     using wxl_modern_adt::distance::DoodadRecord;
 
-    using RotateFn = void(__fastcall*)(wxl_modern_adt::gen::C44Matrix*, void*, float);
-    using UpdateBoundsFn = void(__cdecl*)(wxl_modern_adt::gen::CMapDoodadDef*);
+    using RotateFn = void(__fastcall*)(wxl_modern_adt::client::C44Matrix*, void*, float);
+    using UpdateBoundsFn = void(__cdecl*)(wxl_modern_adt::client::CMapDoodadDef*);
 
     /// A model as Wow.exe holds it once loaded: its shared part flagged loaded, pointing at the file's header.
     struct LoadedModel
     {
         std::array<uint8_t, kHeaderBytes> header{};
         alignas(16) uint8_t shared[off::CM2Shared::fields::kSize]{};
-        alignas(16) wxl_modern_adt::gen::CM2Model model{};
+        alignas(16) wxl_modern_adt::client::CM2Model model{};
 
         void Bind()
         {
@@ -37,15 +37,15 @@ namespace test::farfiles
             std::memcpy(shared + off::CM2Shared::fields::m_flags, &loaded, 4);
             const uint8_t* data = header.data();
             std::memcpy(shared + off::CM2Shared::fields::m_data, &data, 4);
-            model.m_shared = reinterpret_cast<wxl_modern_adt::gen::CM2Shared*>(shared);
+            model.m_shared = reinterpret_cast<wxl_modern_adt::client::CM2Shared*>(shared);
         }
     };
 
     /// The fade level Wow.exe gives the placement of a record once its model is loaded (into `into` when given: the
     /// placement Wow.exe made, its model the given one).
-    inline int ClientLevel(const DoodadRecord& r, LoadedModel& m, float& clientSide, wxl_modern_adt::gen::CMapDoodadDef* into = nullptr)
+    inline int ClientLevel(const DoodadRecord& r, LoadedModel& m, float& clientSide, wxl_modern_adt::client::CMapDoodadDef* into = nullptr)
     {
-        using namespace wxl_modern_adt::gen;
+        using namespace wxl_modern_adt::client;
         alignas(16) static CMapDoodadDef scratch;
         CMapDoodadDef& def = into ? *into : scratch;
         std::memset(&def, 0, sizeof def);

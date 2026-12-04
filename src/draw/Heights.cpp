@@ -16,7 +16,7 @@
 
 namespace wxl_modern_adt::draw
 {
-    using namespace wxl_modern_adt::gen;
+    using namespace wxl_modern_adt::client;
 
     static_assert(sizeof(TextureHeight) == bind::kHeightEntryBytes, "the split state sizes the height block");
 

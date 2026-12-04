@@ -38,17 +38,17 @@ namespace wxl_modern_adt::draw
         return handle;
     }
 
-    void* D3dTextureMade(gen::CGxTex* texture, const char* tag)
+    void* D3dTextureMade(client::CGxTex* texture, const char* tag)
     {
         if (!texture)
             return nullptr;
         if (NeedsCreation(texture)) {
             static uint32_t s_made = 0, s_waiting = 0;
-            gen::CGxDevice* device = gx::Device();
+            client::CGxDevice* device = gx::Device();
             // CGxDeviceD3d::ISetTexture 0x006A4900: (**(code**)*device)(tex), the device's first virtual (ITexMarkAsUpdated
             // 0x006A3070, a __thiscall of one argument), before it binds +0x38.
             if (device && device->m_context) {
-                using MarkAsUpdated = void(__fastcall*)(void* self, void* edx, gen::CGxTex* tex);
+                using MarkAsUpdated = void(__fastcall*)(void* self, void* edx, client::CGxTex* tex);
                 (*reinterpret_cast<MarkAsUpdated* const*>(device))[0](device, nullptr, texture);
             }
             const bool made = !NeedsCreation(texture);
@@ -64,12 +64,12 @@ namespace wxl_modern_adt::draw
         return D3dTexture(texture);
     }
 
-    gen::CGxTex* LoadedTexture(void* handle, bool& loaded)
+    client::CGxTex* LoadedTexture(void* handle, bool& loaded)
     {
         loaded = false;
         if (!handle)
             return nullptr;
-        gen::CGxTex* tex = gx::GxTex(static_cast<gen::CTexture*>(handle), 0);
+        client::CGxTex* tex = gx::GxTex(static_cast<client::CTexture*>(handle), 0);
         loaded = reinterpret_cast<int32_t(__cdecl*)(void*)>(::wxl::offsets::TextureIsLoaded)(handle) != 0;
         if (!tex || !loaded)
             return tex;

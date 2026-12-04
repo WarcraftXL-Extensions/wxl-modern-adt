@@ -4,14 +4,14 @@
 #pragma once
 
 #include "bind/SplitArea.hpp"
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 
 #include <cstdint>
 
 namespace wxl_modern_adt::bind
 {
     /// The flags of texture `textureId` of an area (0 without a table, or past the area's textures or a split tile's table).
-    inline uint32_t TextureFlagsOf(const gen::CMapArea* area, uint32_t textureId)
+    inline uint32_t TextureFlagsOf(const client::CMapArea* area, uint32_t textureId)
     {
         if (!area || textureId >= area->m_textures.m_count)
             return 0;

@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Liquid::CMaterialBank::GetMaterial with each type drawn by the client material its material and textures fit (bind/LiquidMaterials).
 
-// baseline: gen/Liquid_CMaterialBank_GetMaterial.gen.cpp 0xc10a2b10176d53b2
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 #include "bind/LiquidMaterials.hpp"
 
 #include <new>
@@ -16,7 +15,7 @@
 
 namespace wxl_modern_adt::native
 {
-    using namespace wxl_modern_adt::gen;
+    using namespace wxl_modern_adt::client;
 
     namespace
     {

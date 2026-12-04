@@ -50,7 +50,7 @@ namespace wxl_modern_adt::bind
         {
             for (const Chunk& sub : wxl::formats::Inside(mcnk))
                 if (sub.tag == kMcly)
-                    return sub.Size() / sizeof(gen::SMLayer);
+                    return sub.Size() / sizeof(client::SMLayer);
             return 0;
         }
     }
@@ -157,7 +157,7 @@ namespace wxl_modern_adt::bind
         for (const Chunk& sub : wxl::formats::Inside(mcnk))
         {
             if (sub.tag == kMcly)
-                out.mcly = sub.data.data(), out.layers = sub.Size() / sizeof(gen::SMLayer);
+                out.mcly = sub.data.data(), out.layers = sub.Size() / sizeof(client::SMLayer);
             else if (sub.tag == Tag("MCAL"))
                 out.mcal = sub.data.data(), out.mcalSize = sub.Size();
             else if (sub.tag == Tag("MCSH"))

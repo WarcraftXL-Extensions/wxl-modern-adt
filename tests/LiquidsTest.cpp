@@ -26,7 +26,7 @@ namespace
     namespace native = wxl_modern_adt::native;
     namespace limits = wxl_modern_adt::limits;
     namespace bind = wxl_modern_adt::bind;
-    using namespace wxl_modern_adt::gen;
+    using namespace wxl_modern_adt::client;
     using test::Check;
 
     // --- the client's memory and chunk liquid pool, stood in for ---

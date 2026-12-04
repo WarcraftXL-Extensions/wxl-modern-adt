@@ -8,7 +8,7 @@
 #include "bind/SplitArea.hpp"
 #include "far/Records.hpp"
 #include "far/Select.hpp"
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 #include "native/FarCreate.hpp"
 #include "native/Natives.hpp"
 
@@ -31,7 +31,7 @@
 namespace farfix
 {
     using namespace wxl_modern_adt;
-    using namespace wxl_modern_adt::gen;
+    using namespace wxl_modern_adt::client;
     namespace dist = wxl_modern_adt::distance;
     namespace off = wxl::offsets;
     using Bytes = std::vector<uint8_t>;

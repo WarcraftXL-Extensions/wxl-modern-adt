@@ -3,7 +3,7 @@
 
 #pragma once
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 
 #include <cstdint>
 
@@ -19,5 +19,5 @@ namespace wxl_modern_adt::bind
     /// After the client's InitTexture: each animated slot keeps the frames whose files exist (the others closed), so
     /// the client's cycle runs over the frames there are and not over thirty with the last ones empty. The settings
     /// whose arrays are not the client's (a count past thirty) are left alone.
-    void TrimFrames(gen::Liquid::CMaterialSettings* settings);
+    void TrimFrames(client::Liquid::CMaterialSettings* settings);
 }

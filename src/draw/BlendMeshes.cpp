@@ -23,7 +23,7 @@
 
 namespace wxl_modern_adt::draw
 {
-    using namespace wxl_modern_adt::gen;
+    using namespace wxl_modern_adt::client;
 
     namespace
     {

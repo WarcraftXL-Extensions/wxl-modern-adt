@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // CMapRenderChunk::CreateChunkLayerTex at the tile's alpha scale (a split tile's _tex0 MAMP).
 
-// baseline: gen/CMapRenderChunk_CreateChunkLayerTex.gen.cpp 0x399d4ed2d1e14eb5
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 #include "bind/ChunkLayers.hpp"
 
 #include <new>
@@ -14,7 +13,7 @@
 
 namespace wxl_modern_adt::native
 {
-    using namespace wxl_modern_adt::gen;
+    using namespace wxl_modern_adt::client;
 
     namespace
     {

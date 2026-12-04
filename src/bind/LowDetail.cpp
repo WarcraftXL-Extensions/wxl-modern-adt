@@ -54,8 +54,8 @@ namespace wxl_modern_adt::bind
                 file.mapObjNameOffsets = At<uint32_t>(data, chunk);
                 file.mapObjNameCount = chunk.Size() / sizeof(uint32_t);
             } else if (chunk.tag == Tag("MODF") && first(2)) {
-                file.mapObjDefs = At<gen::SMMapObjDef>(data, chunk);
-                file.mapObjDefCount = chunk.Size() / sizeof(gen::SMMapObjDef);
+                file.mapObjDefs = At<client::SMMapObjDef>(data, chunk);
+                file.mapObjDefCount = chunk.Size() / sizeof(client::SMMapObjDef);
             } else if (chunk.tag == Tag("MAOF") && first(3)) {
                 if (chunk.Size() >= kAreaCount * sizeof(uint32_t))
                     file.areaOffsets = At<uint32_t>(data, chunk);

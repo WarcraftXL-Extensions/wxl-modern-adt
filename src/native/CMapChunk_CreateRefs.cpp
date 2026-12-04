@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // CMapChunk::CreateRefs with split tiles: _obj0's MCRW and MCRD, placements named by FileDataID, absent files left out.
 
-// baseline: gen/CMapChunk_CreateRefs.gen.cpp 0x89fc4ecc1bb9ac49
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 #include "bind/ChunkLayers.hpp"
 #include "bind/FileCheck.hpp"
 #include "bind/FileNames.hpp"
@@ -26,7 +25,7 @@
 
 namespace wxl_modern_adt::native
 {
-    using namespace wxl_modern_adt::gen;
+    using namespace wxl_modern_adt::client;
 
     namespace
     {

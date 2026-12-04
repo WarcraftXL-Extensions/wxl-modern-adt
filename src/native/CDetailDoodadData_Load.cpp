@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // CDetailDoodadData::Load with the model named where the table's path finds it (the client's folder, a whole name, by FileDataID).
 
-// baseline: gen/CDetailDoodadData_Load.gen.cpp 0x7c85331f10f7a21e
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 #include "bind/DetailModels.hpp"
 #include "native/Natives.hpp"
 
@@ -20,7 +19,7 @@
 
 namespace wxl_modern_adt::native
 {
-    using namespace wxl_modern_adt::gen;
+    using namespace wxl_modern_adt::client;
 
     namespace
     {

@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // CWorldScene::CullChunks (drawn and occluding chunks) with the file's 8x8 holes (limits/Holes.hpp).
 
-// baseline: gen/CWorldScene_CullChunks.gen.cpp 0x47b12a924f9827e0
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 #include "limits/Holes.hpp"
 
 #include <new>
@@ -18,7 +17,7 @@
 
 namespace wxl_modern_adt::native
 {
-    using namespace wxl_modern_adt::gen;
+    using namespace wxl_modern_adt::client;
 
     namespace
     {

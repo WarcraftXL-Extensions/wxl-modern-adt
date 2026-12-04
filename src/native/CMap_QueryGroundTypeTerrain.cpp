@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // CMap::QueryGroundTypeTerrain with the file's 8x8 holes and only the layers a chunk holds (eight on a split tile).
 
-// baseline: gen/CMap_QueryGroundTypeTerrain.gen.cpp 0x333d9af8c3aab900
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 #include "bind/ChunkLayers.hpp"
 #include "bind/GroundEffects.hpp"
 #include "limits/Holes.hpp"
@@ -17,7 +16,7 @@
 
 namespace wxl_modern_adt::native
 {
-    using namespace wxl_modern_adt::gen;
+    using namespace wxl_modern_adt::client;
 
     namespace
     {

@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // CMapChunk::CreateLiquids with a tile's liquids bound to the client's tables and read in every vertex format (bind/Liquids).
 
-// baseline: gen/CMapChunk_CreateLiquids.gen.cpp 0x6dbfe1bd3a831a4c
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 #include "bind/Liquids.hpp"
 
 #include "wxl/Log.hpp"
@@ -20,7 +19,7 @@
 
 namespace wxl_modern_adt::native
 {
-    using namespace wxl_modern_adt::gen;
+    using namespace wxl_modern_adt::client;
 
     namespace
     {

@@ -5,7 +5,7 @@
 #pragma once
 
 #include "bind/SplitArea.hpp"
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 #include "native/Natives.hpp"
 
 #include "StockImage.hpp"
@@ -24,7 +24,7 @@
 namespace ground
 {
     namespace off = wxl::offsets;
-    using namespace wxl_modern_adt::gen;
+    using namespace wxl_modern_adt::client;
 
     /// One detail doodad as the client hands it to its batches (AddDoodad's arguments).
     struct Add

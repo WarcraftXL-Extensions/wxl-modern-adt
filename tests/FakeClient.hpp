@@ -6,7 +6,7 @@
 #include "FakeNames.hpp"
 #include "StockImage.hpp"
 #include "bind/FileNames.hpp"
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 
 #include "wxl/offsets/AsyncFile.hpp"
 #include "wxl/offsets/CMap.hpp"
@@ -24,7 +24,7 @@
 
 namespace fake
 {
-    using namespace wxl_modern_adt::gen;
+    using namespace wxl_modern_adt::client;
     namespace off = wxl::offsets;
 
     inline std::map<std::string, std::vector<uint8_t>> g_files;

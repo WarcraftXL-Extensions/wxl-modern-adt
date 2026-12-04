@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // CMapRenderChunk::CreateShadowTex at the tile's alpha scale (a split tile's _tex0 MAMP), unshadowed without a shadow map.
 
-// baseline: gen/CMapRenderChunk_CreateShadowTex.gen.cpp 0x4245a24dd3eb5ecb
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 #include "bind/ChunkLayers.hpp"
 
 #include <new>
@@ -12,7 +11,7 @@
 
 namespace wxl_modern_adt::native
 {
-    using namespace wxl_modern_adt::gen;
+    using namespace wxl_modern_adt::client;
 
     namespace
     {

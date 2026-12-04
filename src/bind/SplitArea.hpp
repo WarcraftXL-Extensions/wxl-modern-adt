@@ -3,7 +3,7 @@
 
 #pragma once
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -41,7 +41,7 @@ namespace wxl_modern_adt::bind
     struct SplitChunks
     {
         /// The client's chunk index (it reads offset and flags): the root's MCNKs, as MCIN would give them.
-        gen::SMChunkInfo info[kChunks];
+        client::SMChunkInfo info[kChunks];
         /// Where each chunk's MCNK starts in _tex0 and _obj0 (its tag), or kNone.
         uint32_t tex0[kChunks];
         uint32_t obj0[kChunks];

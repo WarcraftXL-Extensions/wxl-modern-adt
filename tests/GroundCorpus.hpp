@@ -26,7 +26,7 @@
 
 namespace ground_corpus
 {
-    using namespace wxl_modern_adt::gen;
+    using namespace wxl_modern_adt::client;
     namespace off = wxl::offsets;
     namespace bind = wxl_modern_adt::bind;
 

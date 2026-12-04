@@ -21,7 +21,7 @@
 
 namespace placement_corpus
 {
-    using namespace wxl_modern_adt::gen;
+    using namespace wxl_modern_adt::client;
     namespace bind = wxl_modern_adt::bind;
     namespace native = wxl_modern_adt::native;
     namespace off = wxl::offsets;

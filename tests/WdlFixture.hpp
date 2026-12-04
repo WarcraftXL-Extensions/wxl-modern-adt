@@ -5,7 +5,7 @@
 
 #include "FakeClient.hpp"
 #include "bind/LowDetail.hpp"
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 
 #include "wxl/offsets/CMap.hpp"
 #include "wxl/offsets/CMapLowDetail.hpp"
@@ -26,7 +26,7 @@
 namespace wdl
 {
     using namespace wxl_modern_adt;
-    using namespace wxl_modern_adt::gen;
+    using namespace wxl_modern_adt::client;
     namespace off = wxl::offsets;
 
     // --- what the load allocates: its file buffer, its areas, its map objects ---

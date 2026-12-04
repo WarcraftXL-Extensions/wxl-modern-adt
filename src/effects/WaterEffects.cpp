@@ -12,7 +12,7 @@
 #include "effects/Sprays.hpp"
 
 #include "bind/FileNames.hpp"
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 
 #include "wxl/Db2.hpp"
 #include "wxl/Hook.hpp"
@@ -240,9 +240,9 @@ namespace wxl_modern_adt::effects
 
         /// The client's LiquidType row of a type (wxl-db2 serves the retail rows its .dbc lacks), or null. The area's
         /// override of the basic types (SDBGetLiquidTypeRec 0x009905C0) is not followed: the row the type names.
-        const gen::LiquidTypeRec* LiquidRow(uint32_t type)
+        const client::LiquidTypeRec* LiquidRow(uint32_t type)
         {
-            const auto& db = *reinterpret_cast<const gen::WowClientDB_LiquidTypeRec*>(wxl::offsets::g_liquidTypeDB);
+            const auto& db = *reinterpret_cast<const client::WowClientDB_LiquidTypeRec*>(wxl::offsets::g_liquidTypeDB);
             const int32_t id = static_cast<int32_t>(type);
             if (!db.m_recordsById || id < db.m_minID || id > db.m_maxID)
                 return nullptr;
@@ -256,7 +256,7 @@ namespace wxl_modern_adt::effects
             ++g_counts[key];
             if (!g_told.insert(key).second)
                 return;
-            const gen::LiquidTypeRec* row = LiquidRow(liquid.type);
+            const client::LiquidTypeRec* row = LiquidRow(liquid.type);
             wxl::Log::Info("water effects: {} on liquid type {} (LiquidType row '{}', Flags {:#x}: ripples {}, sprays {}; entity "
                            "flags {:#x}) <- {}",
                            KindName(kind), liquid.type, row && row->m_name ? row->m_name : "?", row ? row->m_flags : 0,

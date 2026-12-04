@@ -4,7 +4,7 @@
 
 #pragma once
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 
 #include "wxl/offsets/CGxTex.hpp"
 
@@ -17,7 +17,7 @@ namespace wxl_modern_adt::draw
 
     /// The device texture of a handle once it is loaded, wrapped; else null. Every ask queues its streaming read
     /// (TextureGetGxTex 0x004B6CB0 answers null without waiting until the device texture is there).
-    gen::CGxTex* LoadedTexture(void* handle, bool& loaded);
+    client::CGxTex* LoadedTexture(void* handle, bool& loaded);
 
     /// Whether a device texture waits to be made again (CGxTex +0x5B, m_needsCreation). CGxDeviceD3d::ITexForceRecreation
     /// (0x006A2AA0), at each release of the device's resources before a Reset (CGxDeviceD3d::IReleaseD3dResources 0x00690150),
@@ -26,14 +26,14 @@ namespace wxl_modern_adt::draw
     /// makes the texture again first (CGxDeviceD3d::ISetTexture 0x006A4900 calls the device's first virtual,
     /// CGxDeviceD3d::ITexMarkAsUpdated 0x006A3070: ITexCreate, then ITexUpload). Bound as a Direct3D texture, +0x38 then
     /// faulted in d3d9.dll (CResourceManager::TimeStamp), which disabled the extension in OnLiquidRender.
-    inline bool NeedsCreation(const gen::CGxTex* texture)
+    inline bool NeedsCreation(const client::CGxTex* texture)
     {
         return texture && reinterpret_cast<const uint8_t*>(texture)[0x5B] != 0;
     }
 
     /// The Direct3D 9 texture a loaded device texture holds (CGxTex::m_apiSpecificData, as CGxDeviceD3d::ISetTexture binds
     /// it); null while it waits to be made again (NeedsCreation: m_apiSpecificData is no Direct3D texture then).
-    inline void* D3dTexture(const gen::CGxTex* texture)
+    inline void* D3dTexture(const client::CGxTex* texture)
     {
         if (!texture || NeedsCreation(texture))
             return nullptr;
@@ -42,5 +42,5 @@ namespace wxl_modern_adt::draw
 
     /// D3dTexture, a texture waiting to be made again made first as the client's binding makes it (the device's
     /// ITexMarkAsUpdated, see NeedsCreation); null while it still waits (this frame without it). Told in the log.
-    void* D3dTextureMade(gen::CGxTex* texture, const char* tag);
+    void* D3dTextureMade(client::CGxTex* texture, const char* tag);
 }

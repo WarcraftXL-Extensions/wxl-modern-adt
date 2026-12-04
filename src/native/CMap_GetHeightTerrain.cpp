@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // CMap::GetHeightTerrain (the ground height in one cell) with the file's 8x8 holes (limits/Holes.hpp).
 
-// baseline: gen/CMap_GetHeightTerrain.gen.cpp 0x79477e29ba838d63
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 #include "limits/Holes.hpp"
 #include "native/X87.hpp"
 
@@ -14,7 +13,7 @@
 
 namespace wxl_modern_adt::native
 {
-    using namespace wxl_modern_adt::gen;
+    using namespace wxl_modern_adt::client;
 
     namespace
     {

@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // CMapArea::Load reading a split tile's _tex0 and _obj0 beside its root, the root by its FileDataID's name on a newer map.
 
-// baseline: gen/CMapArea_Load.gen.cpp 0x5898682ad759f35f
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 #include "bind/TileTable.hpp"
 #include "native/SplitReads.hpp"
 
@@ -16,7 +15,7 @@
 
 namespace wxl_modern_adt::native
 {
-    using namespace wxl_modern_adt::gen;
+    using namespace wxl_modern_adt::client;
 
     namespace
     {

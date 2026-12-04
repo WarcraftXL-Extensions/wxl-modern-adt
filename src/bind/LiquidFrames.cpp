@@ -21,12 +21,12 @@ namespace wxl_modern_adt::bind
             return FileThere(path, firstMiss);
         }
 
-        void Close(gen::CTexture* texture)
+        void Close(client::CTexture* texture)
         {
             reinterpret_cast<wxl::offsets::HandleCloseFn>(wxl::offsets::HandleClose)(texture);
         }
 
-        void Shrink(gen::TSGrowableArray_CTexture_ptr& list, uint32_t keep)
+        void Shrink(client::TSGrowableArray_CTexture_ptr& list, uint32_t keep)
         {
             if (list.m_count > kClientFrames || list.m_count <= keep || !list.m_data)
                 return;
@@ -53,7 +53,7 @@ namespace wxl_modern_adt::bind
         return frames ? frames : kClientFrames;
     }
 
-    void TrimFrames(gen::Liquid::CMaterialSettings* settings)
+    void TrimFrames(client::Liquid::CMaterialSettings* settings)
     {
         static uint32_t s_told[6] = {};
         for (uint32_t slot = 0; slot < 6; ++slot)
@@ -61,7 +61,7 @@ namespace wxl_modern_adt::bind
             const char* name = settings->m_textureNames[slot];
             if (!std::strstr(name, "%d"))
                 continue;
-            gen::TSGrowableArray_CTexture_ptr& frames = settings->m_textures[slot];
+            client::TSGrowableArray_CTexture_ptr& frames = settings->m_textures[slot];
             if (frames.m_count == 0 || frames.m_count > kClientFrames)
                 continue;
             const uint32_t keep = FrameCount(name, &ClientFileThere);

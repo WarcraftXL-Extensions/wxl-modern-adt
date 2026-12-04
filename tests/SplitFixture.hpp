@@ -3,7 +3,7 @@
 
 #pragma once
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 
 #include "wxl/formats/Chunks.hpp"
 
@@ -15,7 +15,7 @@
 namespace split
 {
     using Bytes = std::vector<uint8_t>;
-    using namespace wxl_modern_adt::gen;
+    using namespace wxl_modern_adt::client;
 
     inline const char* const kTextures[] = {"tileset\\test\\a.blp", "tileset\\test\\b.blp", "tileset\\test\\c.blp"};
     inline const char* const kModels[] = {"world\\test\\m2a.m2", "world\\test\\m2b.m2"};

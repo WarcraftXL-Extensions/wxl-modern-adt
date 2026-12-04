@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // CMapChunk::Intersect (the facets of the cells in a frustum) with the file's 8x8 holes (limits/Holes.hpp).
 
-// baseline: gen/CMapChunk_Intersect_007D8E00.gen.cpp 0x63702a950fc8c53b
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 #include "limits/Holes.hpp"
 #include "native/X87.hpp"
 
@@ -19,7 +18,7 @@
 
 namespace wxl_modern_adt::native
 {
-    using namespace wxl_modern_adt::gen;
+    using namespace wxl_modern_adt::client;
 
     namespace
     {

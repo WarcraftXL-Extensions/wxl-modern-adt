@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // CMapArea::LoadTerrainTexture reading a split tile's texture flags at MTXP's 16-byte stride.
 
-// baseline: gen/CMapArea_LoadTerrainTexture.gen.cpp 0xb71a2e91e431c08f
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 #include "bind/SplitArea.hpp"
 
 #include <new>
@@ -20,7 +19,7 @@
 
 namespace wxl_modern_adt::native
 {
-    using namespace wxl_modern_adt::gen;
+    using namespace wxl_modern_adt::client;
 
     namespace
     {

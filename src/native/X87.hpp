@@ -3,7 +3,7 @@
 
 #pragma once
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 
 #include <xmmintrin.h>
 
@@ -16,7 +16,7 @@
 namespace wxl_modern_adt::native::x87
 {
     /// A bounding sphere's radius: the distance from its centre to the box's top corner, summed z, y, x.
-    inline float CornerDistance(const gen::C3Vector& corner, const gen::C3Vector& centre)
+    inline float CornerDistance(const client::C3Vector& corner, const client::C3Vector& centre)
     {
         const double dx = static_cast<double>(corner.x) - centre.x;
         const double dy = static_cast<double>(corner.y) - centre.y;
@@ -29,7 +29,7 @@ namespace wxl_modern_adt::native::x87
 
     /// The plane through a, b, c as Wow.exe's SSE path makes a facet's: the normal from unrounded edges, its
     /// squared length in SSE floats scaled by ReciprocalSqrt, d from the scaled normal before it is stored.
-    inline void PlaneFrom3Pos(gen::C4Plane& plane, const gen::C3Vector& a, const gen::C3Vector& b, const gen::C3Vector& c)
+    inline void PlaneFrom3Pos(client::C4Plane& plane, const client::C3Vector& a, const client::C3Vector& b, const client::C3Vector& c)
     {
         const double e1x = static_cast<double>(b.x) - a.x, e1y = static_cast<double>(b.y) - a.y, e1z = static_cast<double>(b.z) - a.z;
         const double e2x = static_cast<double>(c.x) - a.x, e2y = static_cast<double>(c.y) - a.y, e2z = static_cast<double>(c.z) - a.z;

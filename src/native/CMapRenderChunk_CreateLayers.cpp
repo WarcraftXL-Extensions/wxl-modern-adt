@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // CMapRenderChunk::CreateLayers with eight layers a map chunk: four in the client's render chunk, the rest kept beside it.
 
-// baseline: gen/CMapRenderChunk_CreateLayers.gen.cpp 0xf52c699f8cacafd4
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 #include "bind/ChunkLayers.hpp"
 #include "bind/LayerSide.hpp"
 
@@ -16,7 +15,7 @@
 
 namespace wxl_modern_adt::native
 {
-    using namespace wxl_modern_adt::gen;
+    using namespace wxl_modern_adt::client;
 
     namespace
     {

@@ -5,7 +5,7 @@
 #pragma once
 
 #include "bind/SplitArea.hpp"
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 
 #include <cstdint>
 
@@ -28,24 +28,24 @@ namespace wxl_modern_adt::draw
     /// numbers (MTXP; a texture without them, a cube map or one without _h: scale 0, offset as given, 1 by default).
     struct TextureHeight
     {
-        gen::CTexture* texture = nullptr;
+        client::CTexture* texture = nullptr;
         float scale = 0.0f;
         float offset = 1.0f;
     };
 
     /// After a split tile's textures are loaded on a map that blends by height: each texture's height (MHID by
     /// FileDataID, else the diffuse texture's _h name), the _h textures through the client's texture loader.
-    void LoadHeights(gen::CMapArea* area, bind::SplitArea& split);
+    void LoadHeights(client::CMapArea* area, bind::SplitArea& split);
 
     /// The tile's _h textures closed (it goes).
     void ReleaseHeights(bind::SplitArea& split);
 
     /// A texture of a chunk's tile as the height blend reads it.
-    TextureHeight HeightOf(const gen::CMapChunk* chunk, uint32_t textureId);
+    TextureHeight HeightOf(const client::CMapChunk* chunk, uint32_t textureId);
 
     /// A chunk drawn with the height blend in place of the client's draw (our program beside its bound one; past four
     /// layers, in parts weighing all of them), every state put back; false when it is the client's to draw.
-    bool DrawHeightBlend(gen::CMapRenderChunk* renderChunk);
+    bool DrawHeightBlend(client::CMapRenderChunk* renderChunk);
 
     /// What the height blend holds and met: _h textures open, textures with heights, those whose _h is not named
     /// or not in any archive (each kind logged once with its first name).

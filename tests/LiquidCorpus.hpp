@@ -32,7 +32,7 @@
 
 namespace liquid_corpus
 {
-    using namespace wxl_modern_adt::gen;
+    using namespace wxl_modern_adt::client;
     namespace off = wxl::offsets;
 
     struct Totals

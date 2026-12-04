@@ -22,7 +22,7 @@ namespace
     namespace stock = wxl::stock;
     namespace off = wxl::offsets;
     namespace native = wxl_modern_adt::native;
-    using namespace wxl_modern_adt::gen;
+    using namespace wxl_modern_adt::client;
     using test::Check;
     using test::Chunk;
     using test::kCell;

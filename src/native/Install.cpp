@@ -44,10 +44,10 @@ namespace wxl_modern_adt
         void __cdecl FreeRenderChunk(void* renderChunk);
         void __cdecl FreeArea(void* area);
         void __cdecl Unload();
-        void __fastcall PurgeArea(gen::CMapArea* area, void* edx);
+        void __fastcall PurgeArea(client::CMapArea* area, void* edx);
         void __cdecl PreUpdateAreas(uint32_t addToScene);
-        void __fastcall PurgeChunk(gen::CMapChunk* chunk, void* edx);
-        void __fastcall CullHorizonAreas(gen::CMapLowDetail* self, void* edx, const gen::C3Vector* position);
+        void __fastcall PurgeChunk(client::CMapChunk* chunk, void* edx);
+        void __fastcall CullHorizonAreas(client::CMapLowDetail* self, void* edx, const client::C3Vector* position);
 
         // The extra layers' slots and the split tiles' state follow the client's render chunks, areas and maps
         // (observed, then passed on).
@@ -83,7 +83,7 @@ namespace wxl_modern_adt
         }
 
         /// A split tile's reads in flight end before the client's Purge (which then finds none to cancel).
-        void __fastcall PurgeArea(gen::CMapArea* area, void* edx)
+        void __fastcall PurgeArea(client::CMapArea* area, void* edx)
         {
             native::CancelTileParts(area);
             g_purgeArea(area, edx);
@@ -143,14 +143,14 @@ namespace wxl_modern_adt
         }
 
         /// The client's horizon list made (its low-detail areas and map objects): the far map objects of the tiles added.
-        void __fastcall CullHorizonAreas(gen::CMapLowDetail* self, void* edx, const gen::C3Vector* position)
+        void __fastcall CullHorizonAreas(client::CMapLowDetail* self, void* edx, const client::C3Vector* position)
         {
             g_cullHorizonAreas(self, edx, position);
             native::HorizonCull(position);
         }
 
         /// A chunk's list of waiting doodads goes before the client frees its links.
-        void __fastcall PurgeChunk(gen::CMapChunk* chunk, void* edx)
+        void __fastcall PurgeChunk(client::CMapChunk* chunk, void* edx)
         {
             native::FarChunkPurged(chunk);
             g_purgeChunk(chunk, edx);

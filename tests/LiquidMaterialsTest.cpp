@@ -30,7 +30,7 @@ namespace
     namespace off = wxl::offsets;
     namespace native = wxl_modern_adt::native;
     namespace bind = wxl_modern_adt::bind;
-    using namespace wxl_modern_adt::gen;
+    using namespace wxl_modern_adt::client;
     using test::Check;
 
     template <class T>

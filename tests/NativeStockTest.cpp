@@ -7,7 +7,7 @@
 #include "bind/FileNames.hpp"
 #include "bind/LayerSide.hpp"
 #include "bind/TileTable.hpp"
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 #include "native/Natives.hpp"
 
 #include "wxl/offsets/CMap.hpp"
@@ -29,7 +29,7 @@ namespace
     namespace stock = wxl::stock;
     namespace off = wxl::offsets;
     using namespace wxl_modern_adt;
-    using namespace wxl_modern_adt::gen;
+    using namespace wxl_modern_adt::client;
     using test::Check;
 
     // --- layers: CreateLayer stood in for (it reads the device), the same for both CreateLayers ---

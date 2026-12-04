@@ -46,7 +46,7 @@ class ModernAdt : public Extension
         wxl_modern_adt::format::EachHandler([&](const wxl_modern_adt::format::Handler&) { ++handlers; });
         Log::Info("terrain readers: {} chunk handlers", handlers);
         wxl_modern_adt::bind::SetSettingsProbe([](uint32_t type) {
-            return static_cast<const wxl_modern_adt::gen::Liquid::CMaterialSettings*>(
+            return static_cast<const wxl_modern_adt::client::Liquid::CMaterialSettings*>(
                 reinterpret_cast<wxl::offsets::Liquid::CSettingsBank::GetSettingsFn>(wxl::offsets::Liquid::CSettingsBank::GetSettings)(type));
         });
         wxl_modern_adt::InstallNative(m_native.Values(), m_far.Values(), m_fog.Values(), m_water.Values(), m_sound.Values(),

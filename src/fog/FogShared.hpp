@@ -9,7 +9,7 @@
 #include "fog/FogStyleFile.hpp"
 #include "fog/RetailFogPixel.hpp"
 #include "fog/VolumetricFog.hpp"
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 
 #include "wxl/GxNative.hpp"
 #include "wxl/Hook.hpp"
@@ -26,7 +26,7 @@ namespace wxl_modern_adt::fog
 {
     namespace detail
     {
-        using namespace wxl_modern_adt::gen;
+        using namespace wxl_modern_adt::client;
 
         // DayNight's override fog (DayNight::SetOverrideFog 0x007ED870): UpdateFog (0x007F16F0) takes the override's fog
         // instead of the light's while this is not 0.

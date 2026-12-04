@@ -5,7 +5,7 @@
 
 #pragma once
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 
 #include <cstdint>
 
@@ -37,7 +37,7 @@ namespace wxl_modern_adt::native
 
     /// After the client's CMapLowDetail::CullHorizonAreas (the horizon frustum still set): the far map objects now on
     /// the horizon made, hidden or listed (within the group bound of the horizon's draw).
-    void HorizonCull(const gen::C3Vector* camera);
+    void HorizonCull(const client::C3Vector* camera);
 
     /// The map ends: every def released, the tally in the log.
     void HorizonMapEnd();

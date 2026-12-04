@@ -5,7 +5,7 @@
 #pragma once
 
 #include "bind/SplitArea.hpp"
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 
 #include <cstdint>
 
@@ -23,8 +23,8 @@ namespace wxl_modern_adt::bind
     /// chunks, each the same flat chunk at height 0 whose every cell is a hole (CWorldScene::CullChunks draws none of
     /// it, the intersections and the height queries find no ground), without layer, liquid, shadow, sound emitter or
     /// placement. A chosen value: a hole rather than flat ground (a ground at height 0 would be as wrong and would be seen).
-    gen::SMChunkInfo* MakeEmptyTile(void* buffer);
+    client::SMChunkInfo* MakeEmptyTile(void* buffer);
 
     /// The area header of an empty tile: no flag, no table, no alpha scale (zeroes).
-    gen::SMAreaHeader* EmptyTileHeader();
+    client::SMAreaHeader* EmptyTileHeader();
 }

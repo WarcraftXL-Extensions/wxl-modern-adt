@@ -9,7 +9,7 @@
 #include "StockImage.hpp"
 #include "far/Obj1.hpp"
 #include "far/Select.hpp"
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 
 #include <algorithm>
 #include <cstdio>

@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // CMapArea::AsyncCallback, a split tile processed once its three files are in.
 
-// baseline: gen/CMapArea_AsyncCallback.gen.cpp 0x782ab90745225e48
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 #include "native/SplitReads.hpp"
 
 #include <new>
@@ -13,7 +12,7 @@
 
 namespace wxl_modern_adt::native
 {
-    using namespace wxl_modern_adt::gen;
+    using namespace wxl_modern_adt::client;
 
     namespace
     {

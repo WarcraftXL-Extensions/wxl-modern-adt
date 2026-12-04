@@ -3,7 +3,7 @@
 
 #pragma once
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 
 #include "wxl/offsets/CGxDevice.hpp"
 #include "wxl/offsets/free/G.hpp"
@@ -13,7 +13,7 @@
 
 namespace wxl_modern_adt::draw::gx
 {
-    using namespace wxl_modern_adt::gen;
+    using namespace wxl_modern_adt::client;
     namespace off = ::wxl::offsets;
 
     inline CGxDevice* Device() { return *reinterpret_cast<CGxDevice**>(off::g_theGxDevicePtr); }

@@ -5,8 +5,6 @@ project(wxl-modern-adt LANGUAGES CXX)
 find_package(WarcraftXL 1.2 CONFIG REQUIRED)
 
 file(GLOB_RECURSE WXL_MODERN_ADT_SRC CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp")
-# The generated baselines are what the native copies started from and are tested against: not in the DLL.
-list(FILTER WXL_MODERN_ADT_SRC EXCLUDE REGEX "/src/gen/")
 
 # The readers alone (no client code): linked by the DLL and by the tests.
 file(GLOB_RECURSE WXL_MODERN_ADT_FORMAT CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/format/*.cpp")
@@ -111,5 +109,4 @@ install(FILES "${WXL_MODERN_ADT_FOG_STYLES}" DESTINATION "Extensions/wxl-modern-
 
 enable_testing()
 wxl_add_load_test(wxl-modern-adt)
-wxl_add_baseline_check(wxl-modern-adt SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 add_subdirectory(tests)

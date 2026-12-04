@@ -6,7 +6,7 @@
 #include "draw/DiagnosticsSettings.settings.hpp"
 #include "far/FarSettings.settings.hpp"
 #include "fog/FogSettings.settings.hpp"
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 #include "native/NativeSettings.settings.hpp"
 #include "sound/SoundSettings.settings.hpp"
 #include "water/WaterSettings.settings.hpp"

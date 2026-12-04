@@ -4,13 +4,13 @@
 
 #pragma once
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 
 #include "wxl/offsets/C44Matrix.hpp"
 
 namespace reference
 {
-    using namespace wxl_modern_adt::gen;
+    using namespace wxl_modern_adt::client;
 
     inline void ScalePlacement(CMapObjDef* def, float scale)
     {

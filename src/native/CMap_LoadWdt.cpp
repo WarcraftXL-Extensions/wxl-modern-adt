@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // CMap::LoadWdt by tag: MAID kept, big alpha from height texturing, names by FileDataID, absent roots left out.
 
-// baseline: gen/CMap_LoadWdt.gen.cpp 0xc0af7b6bf4ec5c3f
 
-#include "gen/Types.gen.hpp"
+#include "client/Types.hpp"
 #include "bind/FileNames.hpp"
 #include "bind/TileTable.hpp"
 #include "native/MapObjDefs.hpp"
@@ -25,7 +24,7 @@
 
 namespace wxl_modern_adt::native
 {
-    using namespace wxl_modern_adt::gen;
+    using namespace wxl_modern_adt::client;
 
     namespace
     {
