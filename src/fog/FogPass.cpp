@@ -414,7 +414,7 @@ namespace wxl_modern_adt::fog
         if (g_swapped)
             SwapLiquidFog(false);
         LateFog(false);
-        Wall("at the world's end (OnWorldRenderEnd), FFX::DoPass not seen this frame: with the world's view rows taken at OnWorldSceneEnd", false);
+        Wall("at the world's end (OnWorldRenderEnd), FFX::Finish not seen this frame: with the world's view rows taken at OnWorldSceneEnd", false);
         g_inWorld = false;
         TellEscapes();
         if (g_nativeTally.frames)

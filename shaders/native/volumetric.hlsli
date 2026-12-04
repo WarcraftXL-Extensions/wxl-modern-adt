@@ -7,7 +7,7 @@
 // retail's (retail's own volumetric fog is a froxel volume too: volumefogcompute, materialinjection, lightscatter,
 // temporalblend, volumefogcomposite of the 12.1.7 shaders): every number is a chosen value (not taken from the client's data) unless it says otherwise.
 //
-// The passes, in the frame's order (src/fog/VolumetricFog.cpp writes them, at FFX::DoPass: after the water and the
+// The passes, in the frame's order (src/fog/VolumetricFog.cpp writes them, at FFX::Finish: after the water and the
 // transparent things, the world's camera on the device):
 //   vfog_noise      (compute) the 64^3 noise volume, made once (when its volume is new: NativePush::fresh)
 //   vfog_inject     (compute) each froxel's density and in-scattered light, blended with the frame before's (reprojected)

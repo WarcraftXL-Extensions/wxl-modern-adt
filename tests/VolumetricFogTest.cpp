@@ -303,7 +303,7 @@ int main()
         // The game's own depth. The numbers of the world's projection as the game logged them on map 2863
         // (wxl-core.log 2026-11-21 05:17:58, "retail fog: native pass ...": zMin 0.000 zMax 0.940 projA -0.2000 projB 1.000157
         // xScale 1.1040 yScale 1.9626) and the client's far depth of the world (CWorld::s_viewportMaxZ: D7 A3 70 3F). The world
-        // writes its depth under 0..0.94 (CGWorldFrame::OnWorldRender); at FFX::DoPass the device's viewport is the outer one
+        // writes its depth under 0..0.94 (CGWorldFrame::OnWorldRender); at FFX::Finish the device's viewport is the outer one
         // again (0..1). Read with 0..1, every point of the world stood within 3.3 yards of the eye: the froxels were laid over
         // the sky alone (what was seen in the game). Read with the world's range: where it is.
         {

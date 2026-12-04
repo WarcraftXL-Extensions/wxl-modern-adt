@@ -7,6 +7,7 @@
 #include "draw/ClientTexture.hpp"
 
 #include "wxl/Log.hpp"
+#include "wxl/offsets/CTexture.hpp"
 #include "wxl/offsets/free/S.hpp"
 #include "water/Bc5Blp.hpp"
 #include "water/WaterDevice.hpp"
@@ -34,7 +35,7 @@ namespace wxl_modern_adt::water::detail
         /// The type's normal map (Texture[2]: XTextures\ocean\newoceanbump.blp on the water rows; a normal map by its
         /// content, rg about 0.5 and b 1, as procwater's t5 reads it, 001.asm l.35-43), through the client's own texture
         /// cache, wrapped. Null until it is loaded (the client's water draws meanwhile).
-        /// The first asks of each texture told: its handle, its pending read (+0x40) and device texture (+0x44), what
+        /// The first asks of each texture told: its handle, its pending read (m_asyncObject) and device texture (m_gxTex), what
         /// TextureGetGxTex answered, then the ask that finds it loaded.
         void Probe(const char* name, void* handle, CGxTex* tex, bool loaded)
         {
@@ -58,8 +59,9 @@ namespace wxl_modern_adt::water::detail
             if (entry->done || (entry->asks > 5 && !ready))
                 return;
             const auto* bytes = static_cast<const uint8_t*>(handle);
-            wxl::Log::Info("retail water: texture {} ask {}: handle {}, +0x40 {}, +0x44 {}, TextureGetGxTex {}, loaded {}", name, entry->asks,
-                           handle, *reinterpret_cast<void* const*>(bytes + 0x40), *reinterpret_cast<void* const*>(bytes + 0x44),
+            wxl::Log::Info("retail water: texture {} ask {}: handle {}, async {}, gx texture {}, TextureGetGxTex {}, loaded {}", name, entry->asks,
+                           handle, *reinterpret_cast<void* const*>(bytes + off::CTexture::fields::m_asyncObject),
+                           *reinterpret_cast<void* const*>(bytes + off::CTexture::fields::m_gxTex),
                            static_cast<void*>(tex), loaded);
             entry->done = ready;
         }

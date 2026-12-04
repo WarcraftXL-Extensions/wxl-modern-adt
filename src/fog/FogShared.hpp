@@ -241,7 +241,7 @@ namespace wxl_modern_adt::fog
         extern uint32_t g_sceneProjectionFrame;
         extern NativeTally g_nativeTally;
         /// The world's projection as the world was drawn: read at a liquid pass, inside CGWorldFrame::OnWorldRender's
-        /// own viewport (its depth range 0..0.94: wxl/d3d9/WorldDepth.hpp). FFX::DoPass and OnWorldSceneEnd come after the
+        /// own viewport (its depth range 0..0.94: wxl/d3d9/WorldDepth.hpp). FFX::Finish and OnWorldSceneEnd come after the
         /// client put the outer viewport back (0..1): a native pass written there reads the window's depth with the world's range.
         extern NativeProjection g_worldProjection;
         extern uint32_t g_worldProjectionFrame;

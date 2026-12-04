@@ -24,6 +24,7 @@
 #include "wxl/Log.hpp"
 #include "wxl/Scene.hpp"
 #include "wxl/d3d9/SceneDepth.hpp"
+#include "wxl/offsets/CGxDevice.hpp"
 #include "wxl/offsets/Liquid.hpp"
 
 #include <cmath>
@@ -198,12 +199,12 @@ namespace wxl_modern_adt::water::detail
                 {}, {}, {}, {},
             };
             // The projection the client's water Draw gives its vertex program (c0-c3): the device's projection
-            // (CGxDevice +0xFC8), its third row negated when the device's API is 0 (CMaterialWater::Draw 0x008A5590,
-            // CGxDevice::DeviceApi 0x00682D20: +0x1B4).
+            // (CGxDevice::m_projNative), its third row negated when the device's API (m_api) is 0 (CMaterialWater::Draw,
+            // CGxDevice::DeviceApi).
             {
                 const auto* gx = reinterpret_cast<const uint8_t*>(draw::gx::Device());
-                std::memcpy(&rows[10][0], gx + 0xFC8, sizeof(float) * 16);
-                if (*reinterpret_cast<const int32_t*>(gx + 0x1B4) == 0)
+                std::memcpy(&rows[10][0], gx + off::CGxDevice::fields::m_projNative, sizeof(float) * 16);
+                if (*reinterpret_cast<const int32_t*>(gx + off::CGxDevice::fields::m_api) == 0)
                     for (int k = 0; k < 4; ++k)
                         rows[12][k] = -rows[12][k];
             }

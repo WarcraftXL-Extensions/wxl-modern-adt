@@ -74,10 +74,10 @@ namespace wxl_modern_adt::draw::terrainlights
             return any;
         }
 
-        /// The render chunk's sphere (+0x24) as a box: where a chunk has no heights to take the ground's box from.
+        /// The render chunk's sphere (m_sphere) as a box: where a chunk has no heights to take the ground's box from.
         void SphereBox(const void* renderChunk, float (&box)[6])
         {
-            const float* sphere = reinterpret_cast<const float*>(static_cast<const uint8_t*>(renderChunk) + 0x24);
+            const float* sphere = reinterpret_cast<const float*>(static_cast<const uint8_t*>(renderChunk) + ::wxl::offsets::CMapRenderChunk::fields::m_sphere);
             for (int a = 0; a < 3; ++a) {
                 box[a] = sphere[a] - sphere[3];
                 box[3 + a] = sphere[a] + sphere[3];

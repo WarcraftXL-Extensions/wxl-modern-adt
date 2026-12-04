@@ -17,6 +17,7 @@
 #include "wxl/offsets/CMapRenderChunk.hpp"
 #include "wxl/offsets/CShaderEffect.hpp"
 #include "wxl/offsets/CWorldScene.hpp"
+#include "wxl/offsets/FFX.hpp"
 #include "wxl/offsets/Liquid.hpp"
 #include "wxl/offsets/World.hpp"
 
@@ -41,14 +42,14 @@ namespace wxl_modern_adt::fog
         wxl::Interception g_flushBefore, g_flushAfter, g_renderPrep, g_release, g_fogEnabled;
         wxl::Interception g_m2Before, g_m2After, g_weatherBefore, g_weatherAfter;
 
-        /// FFX::DoPass (0x008C1010, cdecl, no arguments): the client's full-screen effects (the glow), the last call of
+        /// FFX::Finish (cdecl, no arguments): the client's full-screen effects (the glow), the last call of
         /// CGWorldFrame::OnWorldRender (0x004F9281), after everything of the world is drawn (the water at 0x004F9170, the
         /// transparent models, the weather, the particles) and while its camera is still on the device. The wall is drawn just
         /// before it, as the newer client fogs before its post-processing. Also called by CSimpleModelFFX::Render (0x004E6190)
         /// for the interface's model frames: only the call inside the world draws the wall.
-        using FfxDoPassFn = void(__cdecl*)();
-        void __cdecl FfxDoPassDetour();
-        wxl::Hook<FfxDoPassFn> g_ffx;
+        using FfxFinishFn = void(__cdecl*)();
+        void __cdecl FfxFinishDetour();
+        wxl::Hook<FfxFinishFn> g_ffx;
     }
 
     namespace detail
@@ -160,8 +161,8 @@ namespace wxl_modern_adt::fog
             LateCategory(4u, false);
             g_cat = kCatWorld;
         });
-        if (!g_ffx.Attach("FFX::DoPass", 0x008C1010, &FfxDoPassDetour))
-            wxl::Log::Warn("fog wall: FFX::DoPass could not be followed: the wall is drawn at the world's end");
+        if (!g_ffx.Attach("FFX::Finish", off::FFX::Finish, &FfxFinishDetour))
+            wxl::Log::Warn("fog wall: FFX::Finish could not be followed: the wall is drawn at the world's end");
         if (!g_draw.Attach("CGxDeviceD3d::Draw", off::CGxDeviceD3d::Draw, &DrawDetour))
             wxl::Log::Warn("retail fog: CGxDeviceD3d::Draw could not be hooked: a draw writing no depth loses its fog");
         g_renderPrep = wxl::Intercept<off::CMapChunk::RenderPrepFn, off::CMapChunk::RenderPrep>().Before([](auto& call) {
@@ -196,11 +197,11 @@ namespace wxl_modern_adt::fog
 
     namespace
     {
-        void __cdecl FfxDoPassDetour()
+        void __cdecl FfxFinishDetour()
         {
             if (g_inWorld) {
                 // The world's projection is still on the device (RenderWorld resets it only after OnWorldRender).
-                Wall("before the client's full-screen effects (FFX::DoPass 0x008C1010, the end of CGWorldFrame::OnWorldRender): after the "
+                Wall("before the client's full-screen effects (FFX::Finish, the end of CGWorldFrame::OnWorldRender): after the "
                      "water and the transparent things, with the world's camera", true);
             }
             g_ffx();

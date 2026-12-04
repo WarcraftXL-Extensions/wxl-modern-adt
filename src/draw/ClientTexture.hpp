@@ -6,6 +6,8 @@
 
 #include "gen/Types.gen.hpp"
 
+#include "wxl/offsets/CGxTex.hpp"
+
 namespace wxl_modern_adt::draw
 {
     /// The texture's handle made at the first ask (`tried`), as the client's own callers make one (TextureCreate with the
@@ -29,13 +31,13 @@ namespace wxl_modern_adt::draw
         return texture && reinterpret_cast<const uint8_t*>(texture)[0x5B] != 0;
     }
 
-    /// The Direct3D 9 texture a loaded device texture holds (CGxTex +0x38, as CGxDeviceD3d::ISetTexture 0x006A4900 binds it);
-    /// null while it waits to be made again (NeedsCreation: +0x38 is no Direct3D texture then).
+    /// The Direct3D 9 texture a loaded device texture holds (CGxTex::m_apiSpecificData, as CGxDeviceD3d::ISetTexture binds
+    /// it); null while it waits to be made again (NeedsCreation: m_apiSpecificData is no Direct3D texture then).
     inline void* D3dTexture(const gen::CGxTex* texture)
     {
         if (!texture || NeedsCreation(texture))
             return nullptr;
-        return *reinterpret_cast<void* const*>(reinterpret_cast<const uint8_t*>(texture) + 0x38);
+        return *reinterpret_cast<void* const*>(reinterpret_cast<const uint8_t*>(texture) + ::wxl::offsets::CGxTex::fields::m_apiSpecificData);
     }
 
     /// D3dTexture, a texture waiting to be made again made first as the client's binding makes it (the device's

@@ -22,13 +22,13 @@ namespace wxl_modern_adt::fog
 
     namespace
     {
-        /// The frame whose wall is drawn (once a frame: at FFX::DoPass, else at the world's end).
+        /// The frame whose wall is drawn (once a frame: at FFX::Finish, else at the world's end).
         uint32_t g_wallFrame = ~0u;
 
         /// The fog wall over the whole world, at its end (fog/FogWall.hpp): the scene's depth, this frame's record for its
         /// colour (else the client's fog colour).
         /// The fog wall as the volumetric fog of a renderer of the GX stream: its passes written now. `onDevice`: the
-        /// world's camera is on the client's device (FFX::DoPass), else the view and projection of OnWorldSceneEnd.
+        /// world's camera is on the client's device (FFX::Finish), else the view and projection of OnWorldSceneEnd.
         void WallNative(const wxl::GxNative& gx, const char* where, bool onDevice)
         {
             if (!wall::NativeMode() && !volume::NativeMode())
@@ -53,7 +53,7 @@ namespace wxl_modern_adt::fog
             // given the world's depth range (read with 0..1, the whole world stood within 3.3 yards of the eye).
             NativeProjection projection;
             if (onDevice) {
-                projection = WorldDepthOf(ReadProjection(), "by the volumetric fog at FFX::DoPass");
+                projection = WorldDepthOf(ReadProjection(), "by the volumetric fog at FFX::Finish");
             } else if (g_sceneProjectionFrame == g_frames) {
                 projection = WorldDepthOf(g_sceneProjection, "by the volumetric fog at the world's end");
             }
