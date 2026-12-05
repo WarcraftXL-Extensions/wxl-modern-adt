@@ -1,14 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Liquid::CSettingsBank::UpdateRecord filling the chosen material's settings, each name within the client's buffer (bind/LiquidMaterials).
+// A liquid type's render settings filled from its row: the settings emptied first, then the six texture names the
+// material bind::ChooseMaterial picks reads (each cut to its 128-byte buffer), the two colours, the integers and floats
+// that material expects, the transparency byte; then the textures loaded and the animation frames whose files are
+// missing dropped. A type the client's materials cannot draw takes the water's row. False when no row can be used.
 
-
-#include "client/Types.hpp"
 #include "bind/LiquidFrames.hpp"
 #include "bind/LiquidMaterials.hpp"
+#include "native/Natives.hpp"
 
-#include <new>
-#include <typeinfo>
 #include "wxl/offsets/Liquid.hpp"
+
+#include <bit>
+#include <cmath>
+#include <cstdint>
+#include <cstring>
 
 namespace wxl_modern_adt::native
 {
@@ -18,64 +23,82 @@ namespace wxl_modern_adt::native
     {
         namespace stock
         {
-            inline const auto Liquid_CMaterialSettings_Destroy = reinterpret_cast<void(__fastcall*)(Liquid::CMaterialSettings*, void*)>(::wxl::offsets::Liquid::CMaterialSettings::Destroy);
-            inline const auto Liquid_CMaterialSettings_InitTexture = reinterpret_cast<void(__fastcall*)(Liquid::CMaterialSettings*, void*)>(::wxl::offsets::Liquid::CMaterialSettings::InitTexture);
-            inline auto& Liquid_s_liquidTypeDB = *reinterpret_cast<IDatabase_LiquidTypeRec **>(::wxl::offsets::Liquid::s_liquidTypeDB);
-            inline auto& Liquid_s_liquidMaterialDB = *reinterpret_cast<IDatabase_LiquidMaterialRec **>(::wxl::offsets::Liquid::s_liquidMaterialDB);
+            namespace off = ::wxl::offsets;
+            inline const auto Destroy = reinterpret_cast<void(__fastcall*)(Liquid::CMaterialSettings*, void*)>(off::Liquid::CMaterialSettings::Destroy);
+            inline const auto InitTexture =
+                reinterpret_cast<void(__fastcall*)(Liquid::CMaterialSettings*, void*)>(off::Liquid::CMaterialSettings::InitTexture);
+
+            /// A row through the liquid system's database interface: GetRecord, its table's second entry (thiscall).
+            template <class Rec, class Db>
+            const Rec* Record(uintptr_t global, int32_t id)
+            {
+                Db* db = *reinterpret_cast<Db**>(global);
+                return reinterpret_cast<const Rec*(__fastcall*)(Db*, void*, int32_t)>(db->vftable[1])(db, nullptr, id);
+            }
+            inline const LiquidTypeRec* TypeRecord(int32_t id) { return Record<LiquidTypeRec, IDatabase_LiquidTypeRec>(off::Liquid::s_liquidTypeDB, id); }
+            inline const LiquidMaterialRec* MaterialRecord(int32_t id)
+            {
+                return Record<LiquidMaterialRec, IDatabase_LiquidMaterialRec>(off::Liquid::s_liquidMaterialDB, id);
+            }
+        }
+
+        /// LiquidMaterial's flag of a material drawn in the transparent list.
+        constexpr int32_t kTransparentFlag = 0x1;
+
+        /// The transparency the settings keep in their first byte: a surface liquid drawn by the client's magma is
+        /// opaque, unless its row is a marsh; any other row takes its material's flag.
+        uint8_t Transparency(const bind::MaterialChoice& choice, const LiquidTypeRec* row, const LiquidMaterialRec* material)
+        {
+            if (choice.surface && choice.material == bind::kMagma && row->m_materialID != bind::kSwampMaterial)
+                return 0;
+            return (material->m_flags & kTransparentFlag) ? 1 : 0;
+        }
+
+        void Fill(Liquid::CMaterialSettings* settings, uint32_t liquidType, const bind::MaterialChoice& choice, const LiquidTypeRec* row,
+                  const LiquidMaterialRec* material)
+        {
+            for (uint32_t slot = 0; slot < bind::kTextureSlots; ++slot)
+                bind::CopyTextureName(settings->m_textureNames[slot], bind::SlotName(choice, row, slot), liquidType);
+            static_assert(sizeof settings->m_colors == sizeof row->m_color);
+            std::memcpy(settings->m_colors, row->m_color, sizeof settings->m_colors);
+
+            int32_t ints[4];
+            float floats[18];
+            bind::SettingsValues(choice, row, ints, floats);
+            // The client copies these floats through the x87 stack, which quiets a signalling NaN (its quiet bit set,
+            // sign and payload kept).
+            for (float& value : floats)
+                if (std::isnan(value))
+                    value = std::bit_cast<float>(std::bit_cast<uint32_t>(value) | 0x00400000u);
+            static_assert(sizeof settings->m_ints == sizeof ints && sizeof settings->m_floats == sizeof floats);
+            std::memcpy(settings->m_ints, ints, sizeof ints);
+            std::memcpy(settings->m_floats, floats, sizeof floats);
+
+            // Only the low byte: the three others keep what the settings held.
+            const uint8_t transparent = Transparency(choice, row, material);
+            std::memcpy(&settings->m_transparent, &transparent, sizeof transparent);
         }
     }
 
-    // Liquid::CSettingsBank::UpdateRecord, Wow.exe 0x008A27C0 (cdecl).
-    bool __cdecl Liquid_CSettingsBank_UpdateRecord(Liquid::CMaterialSettings * settings, uint32_t liquidType)
+    bool __cdecl Liquid_CSettingsBank_UpdateRecord(client::Liquid::CMaterialSettings* settings, uint32_t liquidType)
     {
-        stock::Liquid_CMaterialSettings_Destroy(settings, nullptr);
-
-        LiquidTypeRec* typeRec = [&](void* wxl_o) { return reinterpret_cast<LiquidTypeRec *(__fastcall*)(void*, void*, int32_t)>((*reinterpret_cast<void* const* const*>(wxl_o))[1])(wxl_o, nullptr, liquidType); }(stock::Liquid_s_liquidTypeDB);
-
-        if (!typeRec) {
+        stock::Destroy(settings, nullptr);
+        const LiquidTypeRec* row = stock::TypeRecord(static_cast<int32_t>(liquidType));
+        if (!row)
             return false;
+        const LiquidMaterialRec* material = stock::MaterialRecord(row->m_materialID);
+        const bind::MaterialChoice choice = bind::ChooseMaterial(liquidType, row, material);
+        if (choice.fallback)
+        {
+            row = stock::TypeRecord(static_cast<int32_t>(bind::kFallbackType));
+            material = row ? stock::MaterialRecord(row->m_materialID) : nullptr;
         }
-
-        LiquidMaterialRec* materialRec = [&](void* wxl_o) { return reinterpret_cast<LiquidMaterialRec *(__fastcall*)(void*, void*, int32_t)>((*reinterpret_cast<void* const* const*>(wxl_o))[1])(wxl_o, nullptr, typeRec->m_materialID); }(stock::Liquid_s_liquidMaterialDB);
-        // A type the client's materials cannot draw takes the row of the client's water, as its banks fall back.
-        const bind::MaterialChoice choice = bind::ChooseMaterial(liquidType, typeRec, materialRec);
-
-        if (choice.fallback) {
-            typeRec = [&](void* wxl_o) { return reinterpret_cast<LiquidTypeRec *(__fastcall*)(void*, void*, int32_t)>((*reinterpret_cast<void* const* const*>(wxl_o))[1])(wxl_o, nullptr, bind::kFallbackType); }(stock::Liquid_s_liquidTypeDB);
-            materialRec = typeRec ? [&](void* wxl_o) { return reinterpret_cast<LiquidMaterialRec *(__fastcall*)(void*, void*, int32_t)>((*reinterpret_cast<void* const* const*>(wxl_o))[1])(wxl_o, nullptr, typeRec->m_materialID); }(stock::Liquid_s_liquidMaterialDB) : nullptr;
-        }
-
-        if (!materialRec) {
+        if (!row || !material)
             return false;
-        }
 
-        // The names the material reads, each within the client's buffer; the others empty (nothing loaded).
-        for (uint32_t i = 0; i < 6; i++) {
-            bind::CopyTextureName(settings->m_textureNames[i], bind::SlotName(choice, typeRec, i), liquidType);
-        }
-
-        settings->m_colors[0] = *reinterpret_cast<CImVector*>(&typeRec->m_color[0]);
-        settings->m_colors[1] = *reinterpret_cast<CImVector*>(&typeRec->m_color[1]);
-        // The numbers the chosen material reads: the row's own, or a surface liquid's turned to the client's scale.
-        int32_t ints[4];
-        float floats[18];
-        bind::SettingsValues(choice, typeRec, ints, floats);
-        for (uint32_t i = 0; i < 4; i++) {
-            settings->m_ints[i] = ints[i];
-        }
-        for (uint32_t i = 0; i < 18; i++) {
-            settings->m_floats[i] = floats[i];
-        }
-        // One byte, as Wow.exe stores it. A surface liquid drawn by the client's magma is opaque, as its own magma, except a
-        // marsh (LiquidMaterial 14, transparent in retail: its flags hold 1): the transparent list draws after the opaque
-        // models (Liquid::CInstance::SubmitToDrawList 0x008A20C0 picks the list by this byte), so a body standing in the
-        // swamp is drawn before it and shows through the retail swamp's opacity.
-        const bool opaqueSurface = choice.surface && choice.material == bind::kMagma && typeRec->m_materialID != bind::kSwampMaterial;
-        *reinterpret_cast<uint8_t*>(&settings->m_transparent) = opaqueSurface ? 0 : materialRec->m_flags & 0x1;
-        stock::Liquid_CMaterialSettings_InitTexture(settings, nullptr);
-        // The client made thirty frames of each animated name: the frames the files have are the cycle.
+        Fill(settings, liquidType, choice, row, material);
+        stock::InitTexture(settings, nullptr);
         bind::TrimFrames(settings);
-
         return true;
     }
 }

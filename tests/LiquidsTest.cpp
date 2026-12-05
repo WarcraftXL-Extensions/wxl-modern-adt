@@ -416,6 +416,8 @@ namespace
     }
 }
 
+#include "CleanroomLiquidsTest.inl"
+
 int main(int argc, char** argv)
 {
     const char* exe = stock::ExePath(argc, argv);
@@ -440,6 +442,7 @@ int main(int argc, char** argv)
     LeftOut();
     Fog();
     FormatFromRoom();
+    CleanroomLiquids();
     Check(g_live == 0, "every liquid and vertex reader freed (the newer formats' through the client's interface)");
     return test::Result();
 }

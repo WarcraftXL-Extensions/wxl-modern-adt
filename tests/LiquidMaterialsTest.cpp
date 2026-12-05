@@ -340,6 +340,8 @@ namespace
     }
 }
 
+#include "CleanroomLiquidMaterialsTest.inl"
+
 int main(int argc, char** argv)
 {
     const char* exe = stock::ExePath(argc, argv);
@@ -373,5 +375,6 @@ int main(int argc, char** argv)
     StockBanks();
     NewerBanks();
     ViewerLiquid();
+    CleanroomLiquidMaterials();
     return test::Result();
 }

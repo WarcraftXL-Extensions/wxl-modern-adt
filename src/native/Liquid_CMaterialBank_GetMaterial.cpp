@@ -1,17 +1,22 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Liquid::CMaterialBank::GetMaterial with each type drawn by the client material its material and textures fit (bind/LiquidMaterials).
+// The render material of a liquid type, made the first time it is asked for and kept in the client's material bank
+// under its number: the type's row read through the liquid system's database (a missing type reported and read as
+// water), its material number chosen among the client's water, magma and procedural water by bind::ChooseMaterial,
+// the material made by the shader or fixed function maker the device can run. Null while the bank is closed.
 
-
-#include "client/Types.hpp"
 #include "bind/LiquidMaterials.hpp"
+#include "native/Natives.hpp"
 
-#include <new>
-#include <typeinfo>
 #include "wxl/offsets/CGxDevice.hpp"
 #include "wxl/offsets/Liquid.hpp"
 #include "wxl/offsets/TSGrowableArray.hpp"
 #include "wxl/offsets/free/G.hpp"
 #include "wxl/offsets/free/S.hpp"
+#if __has_include("wxl/offsets/BSN.hpp")
+#include "wxl/offsets/BSN.hpp"
+#endif
+
+#include <cstdint>
 
 namespace wxl_modern_adt::native
 {
@@ -19,102 +24,102 @@ namespace wxl_modern_adt::native
 
     namespace
     {
+        using MakeFn = Liquid::IMaterial*(__cdecl*)();
+
         namespace stock
         {
-            inline const auto SysMsgPrintf = reinterpret_cast<int32_t(__cdecl*)(STATUS_TYPE, uint32_t, const char *, ...)>(::wxl::offsets::SysMsgPrintf);
-            inline const auto CGxDevice_Caps = reinterpret_cast<CGxCaps &(__fastcall*)(CGxDevice*, void*)>(::wxl::offsets::BSN::BSNEncodedObject_Battlenet_Presence_FieldVal_Protocol::GetEncoder);
-            inline const auto Liquid_CMaterialWater_Create = reinterpret_cast<Liquid::CMaterialWater *(__cdecl*)()>(::wxl::offsets::Liquid::CMaterialWater::Create);
-            inline const auto Liquid_CMaterialWaterNoSpec_Create = reinterpret_cast<Liquid::CMaterialWaterNoSpec *(__cdecl*)()>(::wxl::offsets::Liquid::CMaterialWaterNoSpec::Create);
-            inline const auto Liquid_CMaterialWaterFFP_Create = reinterpret_cast<Liquid::CMaterialWaterFFP *(__cdecl*)()>(::wxl::offsets::Liquid::CMaterialWaterFFP::Create);
-            inline const auto Liquid_CMaterialMagma_Create = reinterpret_cast<Liquid::CMaterialMagma *(__cdecl*)()>(::wxl::offsets::Liquid::CMaterialMagma::Create);
-            inline const auto Liquid_CMaterialMagmaFFP_Create = reinterpret_cast<Liquid::CMaterialMagmaFFP *(__cdecl*)()>(::wxl::offsets::Liquid::CMaterialMagmaFFP::Create);
-            inline const auto Liquid_CMaterialProcWater_Create = reinterpret_cast<Liquid::CMaterialProcWater *(__cdecl*)()>(::wxl::offsets::Liquid::CMaterialProcWater::Create);
-            inline const auto Liquid_CMaterialProcWaterFFP_Create = reinterpret_cast<Liquid::CMaterialProcWaterFFP *(__cdecl*)()>(::wxl::offsets::Liquid::CMaterialProcWaterFFP::Create);
-            inline const auto TSGrowableArray_Liquid_IMaterial_GrowToFit = reinterpret_cast<void(__fastcall*)(TSGrowableArray_Liquid_IMaterial_ptr*, void*, uint32_t, int32_t)>(::wxl::offsets::TSGrowableArray_Liquid_IMaterial::GrowToFit);
-            inline auto& Liquid_s_materialBankRefCount = *reinterpret_cast<int32_t*>(::wxl::offsets::Liquid::s_materialBankRefCount);
-            inline auto& Liquid_s_liquidTypeDB = *reinterpret_cast<IDatabase_LiquidTypeRec **>(::wxl::offsets::Liquid::s_liquidTypeDB);
-            inline auto& Liquid_s_liquidMaterialDB = *reinterpret_cast<IDatabase_LiquidMaterialRec **>(::wxl::offsets::Liquid::s_liquidMaterialDB);
-            inline auto& Liquid_CMaterialBank_s_materials = *reinterpret_cast<TSGrowableArray_Liquid_IMaterial_ptr*>(::wxl::offsets::Liquid::CMaterialBank::s_materials);
-            inline auto& g_theGxDevicePtr = *reinterpret_cast<CGxDevice **>(::wxl::offsets::g_theGxDevicePtr);
-            inline auto& Liquid_s_shadersEnabled = *reinterpret_cast<int32_t*>(::wxl::offsets::Liquid::s_shadersEnabled);
-            inline auto& Liquid_s_specularEnabled = *reinterpret_cast<int32_t*>(::wxl::offsets::Liquid::s_specularEnabled);
+            namespace off = ::wxl::offsets;
+            inline const auto SysMsgPrintf = reinterpret_cast<int32_t(__cdecl*)(int32_t, uint32_t, const char*, ...)>(off::SysMsgPrintf);
+            inline const auto GrowToFit = reinterpret_cast<void(__fastcall*)(TSGrowableArray_Liquid_IMaterial_ptr*, void*, uint32_t, int32_t)>(
+                off::TSGrowableArray_Liquid_IMaterial::GrowToFit);
+            // The device's caps (CGxDevice::Caps, whose entry the linker shares with this encoder accessor).
+            inline const auto Caps = reinterpret_cast<const CGxCaps*(__fastcall*)(CGxDevice*, void*)>(
+                off::BSN::BSNEncodedObject_Battlenet_Presence_FieldVal_Protocol::GetEncoder);
+            inline const auto MakeWater = reinterpret_cast<MakeFn>(off::Liquid::CMaterialWater::Create);
+            inline const auto MakeWaterNoSpecular = reinterpret_cast<MakeFn>(off::Liquid::CMaterialWaterNoSpec::Create);
+            inline const auto MakeWaterFixed = reinterpret_cast<MakeFn>(off::Liquid::CMaterialWaterFFP::Create);
+            inline const auto MakeMagma = reinterpret_cast<MakeFn>(off::Liquid::CMaterialMagma::Create);
+            inline const auto MakeMagmaFixed = reinterpret_cast<MakeFn>(off::Liquid::CMaterialMagmaFFP::Create);
+            inline const auto MakeProcWater = reinterpret_cast<MakeFn>(off::Liquid::CMaterialProcWater::Create);
+            inline const auto MakeProcWaterFixed = reinterpret_cast<MakeFn>(off::Liquid::CMaterialProcWaterFFP::Create);
+
+            inline bool BankOpen() { return *reinterpret_cast<const int32_t*>(off::Liquid::s_materialBankRefCount) != 0; }
+            inline bool ShadersEnabled() { return *reinterpret_cast<const int32_t*>(off::Liquid::s_shadersEnabled) != 0; }
+            inline bool SpecularEnabled() { return *reinterpret_cast<const int32_t*>(off::Liquid::s_specularEnabled) != 0; }
+            inline CGxDevice* Device() { return *reinterpret_cast<CGxDevice**>(off::g_theGxDevicePtr); }
+            inline TSGrowableArray_Liquid_IMaterial_ptr& Bank()
+            {
+                return *reinterpret_cast<TSGrowableArray_Liquid_IMaterial_ptr*>(off::Liquid::CMaterialBank::s_materials);
+            }
+
+            /// A row through the liquid system's database interface: GetRecord, its table's second entry (thiscall).
+            template <class Rec, class Db>
+            const Rec* Record(uintptr_t global, int32_t id)
+            {
+                Db* db = *reinterpret_cast<Db**>(global);
+                return reinterpret_cast<const Rec*(__fastcall*)(Db*, void*, int32_t)>(db->vftable[1])(db, nullptr, id);
+            }
+            inline const LiquidTypeRec* TypeRecord(int32_t id) { return Record<LiquidTypeRec, IDatabase_LiquidTypeRec>(off::Liquid::s_liquidTypeDB, id); }
+            inline const LiquidMaterialRec* MaterialRecord(int32_t id)
+            {
+                return Record<LiquidMaterialRec, IDatabase_LiquidMaterialRec>(off::Liquid::s_liquidMaterialDB, id);
+            }
+        }
+
+        constexpr const char* kMissingType = "Material Bank: Liquid type [%d] not found, defaulting to water!";
+        /// The device the shader materials need: vertex shaders of target 1 and pixel shaders of target 3 or later.
+        constexpr int32_t kVertexTarget = 1, kPixelTarget = 3;
+
+        bool ShadersUsable()
+        {
+            if (!stock::ShadersEnabled())
+                return false;
+            const CGxCaps* caps = stock::Caps(stock::Device(), nullptr);
+            return caps->m_shaderTargets[GxSh_Vertex] >= kVertexTarget && caps->m_shaderTargets[GxSh_Pixel] >= kPixelTarget;
+        }
+
+        Liquid::IMaterial* Make(uint32_t material)
+        {
+            const bool shaders = ShadersUsable();
+            switch (material)
+            {
+            case bind::kMagma:
+                return shaders ? stock::MakeMagma() : stock::MakeMagmaFixed();
+            case bind::kProcWater:
+                return shaders ? stock::MakeProcWater() : stock::MakeProcWaterFixed();
+            default:   // bind::kWater (ChooseMaterial gives no other number)
+                if (!shaders)
+                    return stock::MakeWaterFixed();
+                return stock::SpecularEnabled() ? stock::MakeWater() : stock::MakeWaterNoSpecular();
+            }
         }
     }
 
-    // TSBaseArray<Liquid::IMaterial *>::Count, inlined in Wow.exe: a function of its own here.
-    static uint32_t __cdecl TSBaseArray_Liquid_IMaterial_Count(TSBaseArray_Liquid_IMaterial_ptr* self)
+    client::Liquid::IMaterial* __cdecl Liquid_CMaterialBank_GetMaterial(uint32_t liquidType)
     {
-        using T [[maybe_unused]] = Liquid::IMaterial *;
-        return self->m_count;
-    }
-
-    // Liquid::CMaterialBank::GetMaterial, Wow.exe 0x008A1FA0 (cdecl).
-    Liquid::IMaterial * __cdecl Liquid_CMaterialBank_GetMaterial(uint32_t liquidType)
-    {
-        LiquidTypeRec* typeRec;
-
-        while (true) {
-            if (!stock::Liquid_s_materialBankRefCount) {
+        // The type's row; a missing one is reported (each call, with the type asked for) and read as water's, the bank
+        // checked before each read.
+        uint32_t type = liquidType;
+        const LiquidTypeRec* row = nullptr;
+        for (;;)
+        {
+            if (!stock::BankOpen())
                 return nullptr;
-            }
-
-            typeRec = [&](void* wxl_o) { return reinterpret_cast<LiquidTypeRec *(__fastcall*)(void*, void*, int32_t)>((*reinterpret_cast<void* const* const*>(wxl_o))[1])(wxl_o, nullptr, liquidType); }(stock::Liquid_s_liquidTypeDB);
-
-            if (typeRec) {
+            row = stock::TypeRecord(static_cast<int32_t>(type));
+            if (row)
                 break;
-            }
-
-            stock::SysMsgPrintf(STATUS_ERROR, 2, "Material Bank: Liquid type [%d] not found, defaulting to water!", liquidType);
-            liquidType = 1;
+            stock::SysMsgPrintf(STATUS_ERROR, 2, kMissingType, static_cast<int32_t>(liquidType));
+            type = bind::kFallbackType;
         }
+        const LiquidMaterialRec* materialRow = stock::MaterialRecord(row->m_materialID);
+        const uint32_t material = bind::ChooseMaterial(type, row, materialRow).material;
 
-        // The client material that draws the type, from what its material is and what its row names: the bank
-        // keeps the client's materials only (an id it has no material for would leave the instance without one).
-        LiquidMaterialRec* materialRec = [&](void* wxl_o) { return reinterpret_cast<LiquidMaterialRec *(__fastcall*)(void*, void*, int32_t)>((*reinterpret_cast<void* const* const*>(wxl_o))[1])(wxl_o, nullptr, typeRec->m_materialID); }(stock::Liquid_s_liquidMaterialDB);
-        uint32_t materialId = bind::ChooseMaterial(liquidType, typeRec, materialRec).material;
-
-        if (materialId < TSBaseArray_Liquid_IMaterial_Count(&(stock::Liquid_CMaterialBank_s_materials)) && stock::Liquid_CMaterialBank_s_materials.m_data[materialId]) {
-            return stock::Liquid_CMaterialBank_s_materials.m_data[materialId];
-        }
-
-        bool vertexShaders = stock::CGxDevice_Caps(stock::g_theGxDevicePtr, nullptr).m_shaderTargets[GxSh_Vertex] >= 1;
-        bool shaders = stock::Liquid_s_shadersEnabled && vertexShaders && stock::CGxDevice_Caps(stock::g_theGxDevicePtr, nullptr).m_shaderTargets[GxSh_Pixel] >= 3;
-
-        Liquid::IMaterial* material = nullptr;
-
-        switch (materialId) {
-            case 1:
-                if (shaders) {
-                    if (stock::Liquid_s_specularEnabled) {
-                        material = stock::Liquid_CMaterialWater_Create();
-                    } else {
-                        material = stock::Liquid_CMaterialWaterNoSpec_Create();
-                    }
-                } else {
-                    material = stock::Liquid_CMaterialWaterFFP_Create();
-                }
-                break;
-
-            case 2:
-                if (shaders) {
-                    material = stock::Liquid_CMaterialMagma_Create();
-                } else {
-                    material = stock::Liquid_CMaterialMagmaFFP_Create();
-                }
-                break;
-
-            case 3:
-                if (shaders) {
-                    material = stock::Liquid_CMaterialProcWater_Create();
-                } else {
-                    material = stock::Liquid_CMaterialProcWaterFFP_Create();
-                }
-                break;
-        }
-
-        stock::TSGrowableArray_Liquid_IMaterial_GrowToFit(&(stock::Liquid_CMaterialBank_s_materials), nullptr, materialId, 1);
-        stock::Liquid_CMaterialBank_s_materials.m_data[materialId] = material;
-
-        return material;
+        TSGrowableArray_Liquid_IMaterial_ptr& bank = stock::Bank();
+        if (material < bank.m_count && bank.m_data[material])
+            return bank.m_data[material];
+        Liquid::IMaterial* made = Make(material);
+        stock::GrowToFit(&bank, nullptr, material, 1);
+        bank.m_data[material] = made;
+        return made;
     }
 }
