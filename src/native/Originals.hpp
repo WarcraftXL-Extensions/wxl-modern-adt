@@ -25,9 +25,9 @@ namespace wxl_modern_adt::native
     using RenderChunkFn = void(__fastcall*)(client::CMapRenderChunk*, void*);
     using SceneFn = void(__cdecl*)();
 
-    /// The client function each wrap calls: its entry until Install.cpp attaches the wrap's hook, then the hook's
-    /// trampoline (Original()). A wrap called without its hook (the tests, another native) runs the client's function
-    /// at its entry.
+    /// The client function each wrap calls: its entry until Install.cpp attaches the wrap (wxl::AttachLink), then the
+    /// next link of the wrap's chain, which the core writes here and rewrites whenever the chain changes. A wrap whose
+    /// attach failed or that runs without it (the tests, another native) calls the client's function at its entry.
     struct Originals
     {
         AreaLoadFn areaLoad = reinterpret_cast<AreaLoadFn>(::wxl::offsets::CMapArea::Load);
