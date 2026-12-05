@@ -390,6 +390,8 @@ namespace
     }
 }
 
+#include "CleanroomMultipassTest.inl"
+
 int main(int argc, char** argv)
 {
     std::setvbuf(stdout, nullptr, _IONBF, 0);
@@ -413,5 +415,6 @@ int main(int argc, char** argv)
     Passes(6, false);
     Passes(8, false);
     TextureScale();
+    CleanroomMultipass();
     return test::Result();
 }
