@@ -32,7 +32,7 @@ namespace wxl_modern_adt::fog
         /// 40 a frame on Floodgate after the pass, the cliffs' waterfalls among them): in a retail fog it would stand out of it
         /// (a modulating one darkening what the pass fogged), so it gets the retail fog for this draw, its colour by its blend
         /// as the client gives a fogged batch (black where it adds, white where it multiplies, grey where it multiplies by
-        /// two; not confirmed: the newer client has no such flag on these materials). RetailFogUnfoggedDraws.
+        /// two; not confirmed: the newer client has no such flag on these materials). RetailFogLateDraws.
         void __fastcall UnfoggedDraw(void* self, void* edx, void* batch, int32_t indexed)
         {
             const auto blend = static_cast<uint32_t>(reinterpret_cast<intptr_t>(draw::gx::State(GxRs_BlendingMode)));
@@ -276,7 +276,7 @@ namespace wxl_modern_adt::fog
                     blends += part;
                 }
             if (!blends.empty())
-                wxl::Log::Info("retail fog: the unfogged draws after the pass given the retail fog a frame, by blend (RetailFogUnfoggedDraws): {}",
+                wxl::Log::Info("retail fog: the unfogged draws after the pass given the retail fog a frame, by blend (RetailFogLateDraws): {}",
                                blends);
             wxl::Log::Info("retail fog: the minute's fog handed to the client: nearest opaque distance {:.1f} yd (k at most {:.4f}), the late sky "
                            "fog's end at least {} yd, the client's own at least {:.0f} yd; ramps refused {}, late fogs refused {}",

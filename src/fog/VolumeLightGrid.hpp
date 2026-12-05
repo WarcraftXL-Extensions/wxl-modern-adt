@@ -5,7 +5,7 @@
 // the eight nearest the camera, whose set changed as the camera moved a yard and a lamp's lit fog came and went with it), with
 // the curve the lamp carries (1 / (c + l d + q d^2): the surfaces' curve) and its colour (the file's times its intensity; the
 // day's scale, wxl.maplight ColourScale, applied by the shader). A minimum radius so no lamp glares up close
-// (RetailVolumeFogLightSoftness widens it), a window to 0 over the last quarter of the reach, the grid's size and cell are
+// (g_softness of fog/VolumeFog.cpp widens it), a window to 0 over the last quarter of the reach, the grid's size and cell are
 // chosen values.
 
 #pragma once

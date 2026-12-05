@@ -27,8 +27,8 @@ namespace wxl_modern_adt::fog
     {
         static_assert(sizeof(FogRecord::f) == sizeof(WXL_SceneFogState::record), "the record as wxl.scene.fog publishes it");
 
-        /// The maps whose sky is never meant to be seen (caverns): 2706, the value installed (validated; formerly
-        /// RetailClosedMaps; not confirmed: no map file or table flags a map as closed).
+        /// The maps whose sky is never meant to be seen (caverns): 2706, the value installed (validated;
+        /// not confirmed: no map file or table flags a map as closed).
         constexpr int32_t kClosedMaps[] = {2706};
 
         const wxl::Light* LightNow()

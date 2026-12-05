@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // CMap::LoadWdt replaced whole: reads the current map's WDT into the client's globals (MVER, MPHD, MAIN), each chunk
 // found by its tag; keeps a newer map's MAID for the tiles' names and gives its MPHD 0x80 the big alpha (0x4); places a
-// map without terrain's global map object (MWMO or a FileDataID, MODF, its scale under MapObjectScale) in the client's
+// map without terrain's global map object (MWMO or a FileDataID, MODF, its scale) in the client's
 // placement table and link list; sets the terrain's vertex format; clears MAIN's flag of a newer map's tiles whose
 // root the archives lack; validates the terrain shaders.
 

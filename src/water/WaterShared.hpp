@@ -44,7 +44,7 @@ namespace wxl_modern_adt::water::detail
     extern native::FrameData g_nativeFrame;
 
     /// The reflected ray's march (not retail: steps growing to 128 yards against the scene's depth). Fixed at 10, the
-    /// value installed and judged in play (formerly RetailWaterReflectionSteps).
+    /// value installed and judged in play.
     inline constexpr int kReflectionSteps = 10;
     /// The foam's tile in yards of the world. Not confirmed: procwater's vertex program makes the foam's coordinates 228 times
     /// layer A's (000.asm), whose unit (retail's v2, built by the CPU) the programs do not hold; read as liquid cells that
@@ -64,8 +64,7 @@ namespace wxl_modern_adt::water::detail
     extern IDirect3DDevice9* g_device;
 
     /// The BC5 normal maps (BLP2 pixel format 11) the client cannot make, made here in the managed pool (kept across a Reset), by
-    /// name: mode 1, as ATI2 when the GPU makes it, else decoded to 8 bits a channel (2 would always decode). The value installed
-    /// (formerly RetailWaterNativeNormals).
+    /// name: mode 1, as ATI2 when the GPU makes it, else decoded to 8 bits a channel (2 would always decode). The value installed.
     inline constexpr int g_nativeMode = 1;
     extern int g_ati2;   // -1 not asked yet
 

@@ -208,7 +208,7 @@ namespace wxl_modern_adt::bind
             ++g_counts.fog;
             if (FirstTime(g_fogLogged, i.type))
                 wxl::Log::Info("liquids: type {} is a fog volume (visual-only material): kept out of the client's liquids, {}", i.type,
-                               g_fogDrawn ? "drawn by the retail fog volumes (RetailFogVolumes)" : "not drawn (RetailFogVolumes off)");
+                               g_fogDrawn ? "drawn by the retail fog volumes (Enabled)" : "not drawn (Enabled off)");
             return -1;
         }
         const int32_t format = limits::VertexFormat(m, i);

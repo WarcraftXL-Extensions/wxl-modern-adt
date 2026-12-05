@@ -10,7 +10,7 @@
 
 namespace wxl_modern_adt::native
 {
-    /// Whether placements keep their scale on the client's CMapObjDef (setting MapObjectScale). Set once at install.
+    /// Whether placements keep their scale on the client's CMapObjDef. Set once at install.
     inline bool g_mapObjScale = false;
 
     /// Once the position is in: the names and sets, the matrix from the position, the file's rotation (degrees) and
@@ -22,7 +22,7 @@ namespace wxl_modern_adt::native
     /// inverts its scaled doodads'. None (0) or 1.0: the matrices left as they are.
     void ScalePlacement(client::CMapObjDef* def, float scale);
 
-    /// The scale a placement's flags and u16 put in its matrix: 0 (none) when it gives none or MapObjectScale is off.
+    /// The scale a placement's flags and u16 put in its matrix: 0 (none) when it gives none or g_mapObjScale is off.
     float PlacementScale(uint16_t flags, uint16_t scale);
 
     /// The sphere around the placement's box, as Wow.exe rounds it.

@@ -200,7 +200,7 @@ namespace wxl_modern_adt::fog
             // into the void: the screen one colour), until a count finds it under half again.
             fog.countSky = CoverSky(state) ? 1.0f : 0.0f;
             fog.sky[0] = g_skySuspended ? 0.0f : fog.countSky;
-            // A closed map (RetailClosedMaps: a cavern, whose sky is never meant to be seen) covered at every angle: the
+            // A closed map (a cavern, whose sky is never meant to be seen) covered at every angle: the
             // openings the cut makes in its ceiling as in its walls.
             const bool closed = ClosedMap();
             fog.sky[2] = closed ? 2.0f : 0.1392f;   // sin 8 degrees

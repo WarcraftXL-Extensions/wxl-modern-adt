@@ -50,7 +50,7 @@ namespace wxl_modern_adt::fog
         {
             uint32_t depth[kCatCount] = {}, depthlessOurs[kCatCount] = {}, depthlessClient[kCatCount] = {}, depthlessNone[kCatCount] = {};
             uint32_t after[kCatCount] = {}, afterNone[kCatCount] = {};
-            uint32_t unfoggedBlend[12] = {};   // the unfogged draws after the pass, by EGxBlend, fogged by RetailFogUnfoggedDraws
+            uint32_t unfoggedBlend[12] = {};   // the unfogged draws after the pass, by EGxBlend, fogged by RetailFogLateDraws
             uint32_t frames = 0, lateFrames = 0;
             /// Outside the world (from OnWorldRenderEnd to the next OnWorldRender: the interface, its model scenes, the
             /// portraits): the draws, those that met the sky fog still ours, those whose fog row was ours or neutral.

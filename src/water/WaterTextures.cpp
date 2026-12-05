@@ -126,7 +126,7 @@ namespace wxl_modern_adt::water::detail
         if (g_ati2 < 0) {
             g_ati2 = device::Ati2Supported(g_device) ? 1 : 0;
             wxl::Log::Info("retail water: ATI2 (BC5) textures {} by the GPU (IDirect3D9::CheckDeviceFormat against the display mode); "
-                           "the BC5 normal maps {} (RetailWaterNativeNormals)",
+                           "the BC5 normal maps {}",
                            g_ati2 ? "made" : "NOT made", g_ati2 ? "made as ATI2, their blocks as they are" : "decoded to A8R8G8B8");
         }
         NativeNormal* entry = nullptr;

@@ -139,7 +139,7 @@ wxl_add_stock_test(wxl-modern-adt-layer-pass SOURCES LayerPassTest.cpp ${WXL_MOD
 target_include_directories(wxl-modern-adt-layer-pass PRIVATE "${PROJECT_SOURCE_DIR}/src")
 # The height blend and the blend meshes on made-up retail chunks, beside the client's own draw where they do not
 # apply, their programs compiled as the module compiles them at start (skipped without $WXL_WOW_EXE).
-wxl_add_stock_test(wxl-modern-adt-height-blend SOURCES HeightBlendTest.cpp ${WXL_MODERN_ADT_NATIVE}
+wxl_add_stock_test(wxl-modern-adt-height-blend SOURCES HeightBlendTest.cpp HeightBlendDrawsTest.cpp ${WXL_MODERN_ADT_NATIVE}
                    "${PROJECT_SOURCE_DIR}/src/draw/ProgramBuild.cpp" "${PROJECT_SOURCE_DIR}/src/draw/ProgramCache.cpp" LINK WarcraftXL::sdk)
 wxl_modern_adt_embed_programs(wxl-modern-adt-height-blend)
 target_include_directories(wxl-modern-adt-height-blend PRIVATE "${PROJECT_SOURCE_DIR}/src")
@@ -272,7 +272,8 @@ wxl_add_unit_test(wxl-modern-adt-fog-wall SOURCES FogWallTest.cpp ${PROJECT_SOUR
 # The volumetric fog: the froxels' grid, the parameter block as the native programs read it, the plain wall's
 # density and integrated volume against the Direct3D 9 wall's.
 wxl_add_unit_test(wxl-modern-adt-volumetric-fog SOURCES VolumetricFogTest.cpp ${PROJECT_SOURCE_DIR}/src/fog/VolumetricFog.cpp
-                  ${PROJECT_SOURCE_DIR}/src/fog/FogWallShape.cpp ${PROJECT_SOURCE_DIR}/src/fog/VolumeFogData.cpp
+                  ${PROJECT_SOURCE_DIR}/src/fog/VolumetricFogTwin.cpp ${PROJECT_SOURCE_DIR}/src/fog/FogWallShape.cpp
+                  ${PROJECT_SOURCE_DIR}/src/fog/VolumeFogData.cpp
                   INCLUDE ${PROJECT_SOURCE_DIR}/src)
 # The volumetric fogs' data: _fogs.wdt read from a made-up file and, with WXL_FOGS_DIR (a world/maps/2706 folder), from map
 # 2706's own; the boxes, rays, fades, noise and the lamps' grid summed from made-up wxl.maplight lamps (the surfaces' curve).

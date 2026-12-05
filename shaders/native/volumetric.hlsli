@@ -50,7 +50,7 @@
 //   41     wall base colour override (r, g, b), mix (0: height fog colour unchanged)
 //   42     wall upper crest colour (r, g, b), mix (0: uniform vertical colour)
 //   43..   the frontier: the circles (x, y, radius, 0), then each polygon: a row (points, 0, 0, 0) and its points two
-//          by row (x0, y0, x1, y1); then the VFOG (8 rows each, vfog_inject.hlsl SourceMedia) and the liquid fogs (3 each)
+//          by row (x0, y0, x1, y1); then the VFOG (8 rows each, vfog_inject_sources.hlsli SourceMedia) and the liquid fogs (3 each)
 
 #include "native_frame.hlsli"
 

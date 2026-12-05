@@ -39,9 +39,7 @@ namespace wxl_modern_adt::fog::volume
         constexpr float kSkyReach = 2000.0f;
 
         bool g_on = true;
-        // Fixed at the values chosen for the volumetric fog, formerly the settings
-        // RetailVolumeFogSteps, RetailVolumeFogLevel, RetailVolumeFogDensity, RetailVolumeFogTopFade, RetailVolumeFogEdgeNoise and
-        // RetailVolumeFogLightSoftness. The scene's map lights always light the volumes (formerly RetailVolumeFogLights).
+        // Fixed at the values chosen for the volumetric fog. The scene's map lights always light the volumes.
         constexpr int g_steps = 14;          // steps marched through each volume a pixel
         constexpr int g_level = 2;           // the volumes drawn: fogLevel at most this (the newer client's volumeFogLevel)
         constexpr float g_density = 1.0f;    // the volumes' density times this (1: as read, a chosen unit)
@@ -117,7 +115,7 @@ namespace wxl_modern_adt::fog::volume
                 drawn += static_cast<int>(v.level) <= g_level;
             }
             if (!g_defs.empty())
-                wxl::Log::Info("volume fog: map {}: {} volumes in its _fogs.wdt ({} with a VFEX), {} at fogLevel <= {} (RetailVolumeFogLevel); "
+                wxl::Log::Info("volume fog: map {}: {} volumes in its _fogs.wdt ({} with a VFEX), {} at fogLevel <= {}; "
                                "the map's lights are the scene's (wxl.maplight)",
                                g_map, g_defs.size(), extras, drawn, g_level);
         }
@@ -164,7 +162,7 @@ namespace wxl_modern_adt::fog::volume
                            b.worstShifted, g_shift ? "on" : "off", up.count, up.count ? up.ms / up.count : 0.0, up.worst,
                            g_frames ? (b.wholeMs + b.shiftedMs + up.ms) / g_frames : 0.0);
             g_buildTimes = {};
-            wxl::Log::Info("volume fog: tops fade over {:.0f} yards, edges cut by noise {:.2f} (RetailVolumeFogTopFade, RetailVolumeFogEdgeNoise; chosen values)",
+            wxl::Log::Info("volume fog: tops fade over {:.0f} yards, edges cut by noise {:.2f} (chosen values)",
                            g_topFade, g_edgeNoise);
             g_minuteStart = now, g_frames = g_volumeSum = g_lightSum = 0;
             g_skyPeak = g_lampPeak = g_scalePeak = 0.0f;

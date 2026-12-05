@@ -45,7 +45,7 @@ namespace wxl_modern_adt::bind
     /// Whether a type the client's tables hold is a fog volume (its material visual-only).
     bool FogLiquidType(uint32_t type);
 
-    /// Whether the retail fog draws the fog volumes (RetailFogVolumes), for what the log says of their types.
+    /// Whether the retail fog draws the fog volumes (Enabled), for what the log says of their types.
     void SetFogVolumesDrawn(bool drawn);
 
     /// A fog volume of a chunk as the tile's data holds it: its type, its rectangle of cells, its heights.

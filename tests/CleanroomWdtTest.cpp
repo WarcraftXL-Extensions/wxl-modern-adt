@@ -68,7 +68,7 @@ namespace
             def.m_doodadSet = static_cast<uint16_t>(rng.Int(0, 8));
             def.m_nameSet = static_cast<uint16_t>(rng.Int(0, 3));
             def.m_flags = static_cast<uint16_t>(rng.Int(0, 3) | (i % 3 == 0 ? 0x4 : 0));
-            // The scale: anything while MapObjectScale is off; 0 or 1024 (none, 1.0) while it is on.
+            // The scale: anything while g_mapObjScale is off; 0 or 1024 (none, 1.0) while it is on.
             native::g_mapObjScale = i % 2 == 1;
             def.m_scale = native::g_mapObjScale ? (rng.Int(0, 1) ? 1024 : 0) : static_cast<uint16_t>(rng.Int(0, 65535));
             same += SameAsStock(Wdt(GlobalObject(def, rng.Int(0, 1) ? 0x1 : 0x3)));
@@ -196,7 +196,7 @@ namespace
             same += Load(&NativeLoad).Same(a), ++cases;
         }
         native::g_mapObjScale = false;
-        Check(same == cases, "MODF 0x4 under MapObjectScale: Wow.exe's placement then its own scale and scaled inverse");
+        Check(same == cases, "MODF 0x4 under g_mapObjScale: Wow.exe's placement then its own scale and scaled inverse");
 
         // The helpers on their own.
         native::g_mapObjScale = false;

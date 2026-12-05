@@ -127,14 +127,14 @@ float4 main(float2 vpos : VPOS) : COLOR0
                 float3 p = dir * t;
                 float3 local = o + dl * t;
                 // A coarse noise (a quarter of the fine one's frequency, centred on 0) that moves the surface, so the limit is
-                // no straight line (a chosen value: March.w the share, RetailVolumeFogEdgeNoise).
+                // no straight line (a chosen value: March.w the share).
                 float coarse = tex3Dlod(Noise, float4(p * (0.25 * v5.w) + v5.zxy * 0.5, 0)).r - 0.5;
                 // The soft surface: the density falls from the inner (1 - v3.w) of the radius to 0 at the surface
                 // (a chosen value: an ellipsoid inscribed in the box, its soft share from radius[2]).
                 float radius = length(local) + coarse * March.w * v3.w;
                 float shape = 1.0 - smoothstep(1.0 - v3.w, 1.0, radius);
-                // The top: the density fades to 0 over Counts.w yards below the ellipsoid's top above this point (a chosen value:
-                // RetailVolumeFogTopFade; a flat top seen edge on drew a sharp line across the screen).
+                // The top: the density fades to 0 over Counts.w yards below the ellipsoid's top above this point (a chosen value;
+                // a flat top seen edge on drew a sharp line across the screen).
                 float below = (sqrt(saturate(1.0 - dot(local.xy, local.xy))) - local.z) * v4.w + coarse * March.w * Counts.w;
                 float top = Counts.w > 0.0 ? smoothstep(0.0, Counts.w, below) : 1.0;
                 // The height falloff: halved every v2.w yards above the volume's floor (a chosen value: intensity[2]).

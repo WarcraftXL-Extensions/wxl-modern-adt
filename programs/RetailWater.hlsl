@@ -134,7 +134,7 @@ float4 DepthRow : register(c12);     // zMin, 1 / (zMax - zMin), projA, projB
 float4 Screen : register(c13);       // 1 / width, 1 / height of the scene's textures
 float4 Weights : register(c14);      // x cb1[36].w, y cb1[38].y, z cb1[38].w, w cb1[39].w
 float4 Steps : register(c15);        // x the second octave (cb1[33].w * 32), y the foam (cb1[36].y), z cb1[39].z
-float4 Reflect : register(c16);      // x 1: the screen reflection on (RetailWaterReflections), y the march's steps (0: retail's one read);
+float4 Reflect : register(c16);      // x 1: the screen reflection on, y the march's steps (0: retail's one read);
                                      // z 1: the normal map is ours on s11 (a BC5 one the client cannot make), w 1: its X and Y swapped
 float4 Window : register(c17);       // the world's viewport in the scene's textures: u0, v0, u1 - u0, v1 - v0
 float4 ViewProjection[4] : register(c18);  // the client's projection, as its water's vertex program reads it (c0-c3)

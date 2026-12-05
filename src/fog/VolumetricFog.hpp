@@ -191,11 +191,11 @@ namespace wxl_modern_adt::fog::volumetric
     // --- The processor's twin of the plain wall (noise 0, light 0, no history, no veil) and of the other sources (their noise
     // strengths 0, no record), for the tests ---
 
-    /// The density per yard at world `p` (vfog_inject.hlsl Density with the noise strength 0).
+    /// The density per yard at world `p` (vfog_inject_density.hlsli Density with the noise strength 0).
     float PlainDensity(const Params& params, const float (&p)[3]);
 
     /// The other sources' media at `rel` (the point minus the camera) on the ray `dir` (unit, world), `viewZ` the point's view
-    /// depth, `viewCos` the ray's share along the view axis (vfog_inject.hlsl SourceMedia with the noises' strengths 0 and no
+    /// depth, `viewCos` the ray's share along the view axis (vfog_inject_sources.hlsli SourceMedia with the noises' strengths 0 and no
     /// record): light a yard (r, g, b) and extinction a yard.
     void SourceMedia(const Params& params, const float (&rel)[3], const float (&dir)[3], float viewZ, float viewCos, float (&out)[4]);
 

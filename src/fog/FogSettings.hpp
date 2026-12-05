@@ -37,14 +37,14 @@ struct WXL_SETTINGS("ModernAdt") ModernAdtFogSettings
     /// renderer's native pass wxl-modern-adt/fog (shaders/fog.spv beside the DLL), at the same moment and with the same
     /// numbers as the Direct3D 9 pass, over the window's depth. Off: the client's own fog there. Direct3D 9 is not touched.
     /// Followed live; lines "retail fog (native)" tell the pass written or refused.
-    /// Off by default: the native programs (.spv files) are built only with -DWXL_MODERN_ADT_NATIVE_PROGRAMS=ON.
+    /// Off by default; the native programs (.spv files) are built whenever the build finds DXC (-DWXL_NATIVE_PROGRAMS=OFF: not built).
     WXL_SETTING() bool RetailFogNative = false;
     /// Under a renderer that draws the client's GX stream itself and runs compute passes (wxl.gxnative version 2), the fog
     /// wall as a volumetric fog (fog/VolumetricFog.hpp, the programs vfog_*.spv beside the DLL): froxels filled by the wall,
     /// shaped by a moving noise and lit by the sun, then laid over the world by its depth. 1 the volumetric wall (its forms,
     /// wind and light from the fog style's wall members), 2 the same volume plain and unlit (the Direct3D 9 wall's look, to
     /// compare), 0 no wall there. Direct3D 9 is not touched. Every number is a chosen value. Followed live; lines "fog wall (native)".
-    /// Off by default: the native programs (.spv files) are built only with -DWXL_MODERN_ADT_NATIVE_PROGRAMS=ON.
+    /// Off by default; the native programs (.spv files) are built whenever the build finds DXC (-DWXL_NATIVE_PROGRAMS=OFF: not built).
     WXL_SETTING(range(0, 2), step = 1) int RetailFogWallNative = 0;
     /// Under a renderer that draws the client's GX stream itself and runs compute passes (wxl.gxnative version 2), the map's
     /// volumetric fogs (VFOG of its _fogs.wdt) and its liquid fog volumes (liquids of a visual-only LiquidMaterial) as more
@@ -54,7 +54,7 @@ struct WXL_SETTINGS("ModernAdt") ModernAdtFogSettings
     /// vfog... and liquidFog... members), 2 the same plain and unlit (to compare), 3 the debug view (the wall red, a VFOG
     /// green, a liquid fog blue), 0 none there. Their Direct3D 9 draws are not touched. Followed live; lines "fog volumes
     /// (native)" and "volumetric fog (native)".
-    /// Off by default: the native programs (.spv files) are built only with -DWXL_MODERN_ADT_NATIVE_PROGRAMS=ON.
+    /// Off by default; the native programs (.spv files) are built whenever the build finds DXC (-DWXL_NATIVE_PROGRAMS=OFF: not built).
     WXL_SETTING(range(0, 3), step = 1) int RetailFogVolumesNative = 0;
     /// The lamps' grid as the camera moves into another of its 8-yard cells: the cells the old and new grids share kept,
     /// only the new ones summed (the same texels to the bit as a whole build; a whole build took about 5 ms, 260 to 500
