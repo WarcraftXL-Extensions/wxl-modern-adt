@@ -211,15 +211,6 @@ wxl_add_unit_test(wxl-modern-adt-texture-blob SOURCES TextureBlobTest.cpp ${PROJ
                   INCLUDE ${PROJECT_SOURCE_DIR}/src ARGS "${WXL_TEXTURE_BLOB}")
 wxl_add_stock_test(wxl-modern-adt-blob-stock SOURCES BlobStockTest.cpp LINK WarcraftXL::sdk)
 
-# The native programs the build wrote (shaders/native -> Extensions/wxl-modern-adt/shaders/*.spv), checked by spirv-val
-# for Vulkan 1.3 (it prints nothing for a sound module).
-if(WXL_MODERN_ADT_NATIVE_PROGRAMS AND WXL_SPIRV_VAL)
-    foreach(_spv IN LISTS WXL_MODERN_ADT_NATIVE_SPV)
-        get_filename_component(_name "${_spv}" NAME_WE)
-        add_test(NAME wxl-modern-adt-native-${_name}-spirv-val COMMAND "${WXL_SPIRV_VAL}" --target-env vulkan1.3 "${_spv}")
-    endforeach()
-endif()
-
 # The extension's own programs: the families and the macros of their permutations, the container's form of a compiled
 # program, every permutation of every family compiled through the SDK's helper (a vs_3_0 or ps_3_0 program reading its
 # textures where its draw binds them) and read back from the cache, the blend mesh programs in the program interpreter

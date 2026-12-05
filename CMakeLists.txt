@@ -71,49 +71,6 @@ wxl_modern_adt_embed_programs(wxl-modern-adt)
 
 set(WXL_MODERN_ADT_OUTPUT_DIR "${CMAKE_BINARY_DIR}/Extensions/wxl-modern-adt")
 
-# The native programs (wxl.gxnative, a renderer that draws the client's GX stream itself): shaders/native/<name>.hlsl
-# compiled by DXC to SPIR-V (SM 6.6, Vulkan 1.3) as FILES, <build>/Extensions/wxl-modern-adt/shaders/<name>.spv, beside
-# the DLL (copy the folder to install); nothing is embedded and nothing is compiled when the game runs. The renderer finds
-# one by "wxl-modern-adt/<name>". Each file defines PsMain (a pixel program run over a full-screen triangle) -> <name>.spv,
-# or CsMain (a compute program, wxl.gxnative version 2) -> <name>.cs.spv. DXC is WXL_DXC, else the Vulkan SDK's
-# (VULKAN_SDK), else the PATH's; spirv-val, when found, checks every file (a ctest test). The *.hlsli beside them are
-# included, never built alone. Off by default: the settings that use these passes are off by default too.
-option(WXL_MODERN_ADT_NATIVE_PROGRAMS "Build the native programs (shaders/native/*.hlsl) to .spv files with DXC" OFF)
-if(WXL_MODERN_ADT_NATIVE_PROGRAMS)
-    find_program(WXL_DXC NAMES dxc HINTS "$ENV{VULKAN_SDK}/Bin" DOC "DXC with its SPIR-V back end (the Vulkan SDK's)")
-    if(NOT WXL_DXC)
-        message(FATAL_ERROR "wxl-modern-adt's native programs need DXC with SPIR-V (the Vulkan SDK; WXL_DXC), or -DWXL_MODERN_ADT_NATIVE_PROGRAMS=OFF")
-    endif()
-    find_program(WXL_SPIRV_VAL NAMES spirv-val HINTS "$ENV{VULKAN_SDK}/Bin" DOC "spirv-val (the Vulkan SDK's)")
-    set(WXL_MODERN_ADT_NATIVE_DIR "${WXL_MODERN_ADT_OUTPUT_DIR}/shaders")
-    file(GLOB WXL_MODERN_ADT_NATIVE_HLSL CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/native/*.hlsl")
-    set(WXL_MODERN_ADT_NATIVE_SPV "")
-    file(GLOB WXL_MODERN_ADT_NATIVE_HLSLI CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/native/*.hlsli")
-    foreach(_source IN LISTS WXL_MODERN_ADT_NATIVE_HLSL)
-        get_filename_component(_name "${_source}" NAME_WE)
-        file(READ "${_source}" _text)
-        if(_text MATCHES "(^|[^A-Za-z0-9_])CsMain[ \t]*\\(")
-            set(_out "${WXL_MODERN_ADT_NATIVE_DIR}/${_name}.cs.spv")
-            set(_stage cs_6_6)
-            set(_entry CsMain)
-        else()
-            set(_out "${WXL_MODERN_ADT_NATIVE_DIR}/${_name}.spv")
-            set(_stage ps_6_6)
-            set(_entry PsMain)
-        endif()
-        add_custom_command(OUTPUT "${_out}"
-            COMMAND "${CMAKE_COMMAND}" -E make_directory "${WXL_MODERN_ADT_NATIVE_DIR}"
-            COMMAND "${WXL_DXC}" -spirv -fspv-target-env=vulkan1.3 -HV 2021 -Zpr -O3 -WX -T ${_stage} -E ${_entry} -Fo "${_out}" "${_source}"
-            DEPENDS "${_source}" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/RetailFog.hlsli" ${WXL_MODERN_ADT_NATIVE_HLSLI}
-            COMMENT "wxl-modern-adt native program ${_name} (DXC, SPIR-V, ${_entry})"
-            VERBATIM)
-        list(APPEND WXL_MODERN_ADT_NATIVE_SPV "${_out}")
-    endforeach()
-    add_custom_target(wxl-modern-adt-native-programs ALL DEPENDS ${WXL_MODERN_ADT_NATIVE_SPV})
-    add_dependencies(wxl-modern-adt wxl-modern-adt-native-programs)
-    install(FILES ${WXL_MODERN_ADT_NATIVE_SPV} DESTINATION "Extensions/wxl-modern-adt/shaders")
-endif()
-
 # The fog styles of the drawing (fog/FogStyles.hpp: the wall and the volumes; the height fog's are the scene extension's):
 # the file the extension reads beside its DLL, copied beside the build's DLL and installed with it.
 set(WXL_MODERN_ADT_FOG_STYLES "${CMAKE_CURRENT_SOURCE_DIR}/fog_styles.json")
@@ -121,5 +78,9 @@ configure_file("${WXL_MODERN_ADT_FOG_STYLES}" "${WXL_MODERN_ADT_OUTPUT_DIR}/fog_
 install(FILES "${WXL_MODERN_ADT_FOG_STYLES}" DESTINATION "Extensions/wxl-modern-adt")
 
 enable_testing()
+
+# The native programs (wxl.gxnative, run by the Vulkan renderer): shaders/native/*.hlsl to SPIR-V beside the DLL.
+wxl_add_native_programs(wxl-modern-adt NAME wxl-modern-adt DIR shaders/native DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/RetailFog.hlsli")
+
 wxl_add_load_test(wxl-modern-adt)
 add_subdirectory(tests)
