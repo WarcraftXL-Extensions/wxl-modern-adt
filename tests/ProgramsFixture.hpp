@@ -204,12 +204,15 @@ namespace programs_test
 
     inline const char* Name(bool on) { return on ? "on" : "off"; }
 
+    /// Our programs of a family by its name, as a container holds them (ProgramsTest.cpp: compiled by the test).
+    using Ours = Container (*)(const char* family);
+
     /// The terrain's pixel programs, every family, beside the client's (ProgramsTerrainTest.cpp).
-    void TerrainFamilies(const std::string& ours, const std::string& stock);
+    void TerrainFamilies(Ours ours, const std::string& stock);
 
     /// The blend mesh programs against the C++ form of what they compute (ProgramsBlendMeshTest.cpp).
-    void BlendMeshPrograms(const std::string& ours);
+    void BlendMeshPrograms(Ours ours);
 
     /// The terrain's vertex program with the map lights against the client's (ProgramsLightsVertexTest.cpp).
-    void TerrainLightsVertex(const std::string& ours, const std::string& stock);
+    void TerrainLightsVertex(Ours ours, const std::string& stock);
 }

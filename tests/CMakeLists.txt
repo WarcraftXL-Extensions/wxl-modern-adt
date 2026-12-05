@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# ctest: the readers on made-up files, and over a corpus of real ones (WXL_CORPUS_DIR, skipped without). The tests of the
-# extension's own Direct3D 9 programs are not here: those programs are not built in this version (src/draw/OwnPrograms.hpp).
+# ctest: the readers on made-up files, and over a corpus of real ones (WXL_CORPUS_DIR, skipped without); the extension's own
+# Direct3D 9 programs compiled as the extension compiles them at start (skipped without d3dcompiler_47.dll), and their cache.
 
 wxl_add_unit_test(wxl-modern-adt-readers SOURCES FormatTest.cpp LINK wxl-modern-adt-format)
 
@@ -26,7 +26,8 @@ find_package(wxl-db2-tables CONFIG)
 file(GLOB WXL_MODERN_ADT_NATIVE CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/src/native/*.cpp" "${PROJECT_SOURCE_DIR}/src/bind/*.cpp"
      "${PROJECT_SOURCE_DIR}/src/draw/*.cpp" "${PROJECT_SOURCE_DIR}/src/far/*.cpp"
      "${PROJECT_SOURCE_DIR}/src/lights/*.cpp")
-list(FILTER WXL_MODERN_ADT_NATIVE EXCLUDE REGEX "/Install.cpp$")
+# Without the programs' build at start (src/draw/ProgramBuild.cpp, the Module's alone): the programs test builds it.
+list(FILTER WXL_MODERN_ADT_NATIVE EXCLUDE REGEX "/(Install|ProgramBuild)\\.cpp$")
 wxl_add_stock_test(wxl-modern-adt-native SOURCES NativeStockTest.cpp ${WXL_MODERN_ADT_NATIVE} LINK WarcraftXL::sdk)
 target_include_directories(wxl-modern-adt-native PRIVATE "${PROJECT_SOURCE_DIR}/src")
 wxl_add_unit_test(wxl-modern-adt-layer-side SOURCES LayerSideTest.cpp ${PROJECT_SOURCE_DIR}/src/bind/LayerSide.cpp
@@ -200,8 +201,24 @@ if(WXL_MODERN_ADT_NATIVE_PROGRAMS AND WXL_SPIRV_VAL)
     endforeach()
 endif()
 
-# The retail water: its formulas against numbers from the disassembly. Given a folder of built programs as an argument, it also
-# runs them in the program interpreter (none is built in this version).
+# The extension's own programs: the families and the macros of their permutations, the container's form of a compiled
+# program, every permutation of every family compiled through the SDK's helper (a vs_3_0 or ps_3_0 program reading its
+# textures where its draw binds them) and read back from the cache, the blend mesh programs in the program interpreter
+# (skipped, 77, without d3dcompiler_47.dll); with WXL_STOCK_SHADERS (a folder of the client's Pixel/ps_3_0/Terrain*.bls and
+# Vertex/vs_3_0/Terrain.bls) the terrain programs also run beside the client's.
+set(WXL_STOCK_SHADERS "$ENV{WXL_STOCK_SHADERS}" CACHE PATH "A folder of the client's Shaders (Pixel/ps_3_0, Vertex/vs_3_0) for the programs test")
+wxl_add_unit_test(wxl-modern-adt-programs SOURCES ProgramsTest.cpp ProgramsFixture.cpp ProgramsTerrainTest.cpp
+                  ProgramsBlendMeshTest.cpp ProgramsLightsVertexTest.cpp
+                  "${PROJECT_SOURCE_DIR}/src/draw/ProgramBuild.cpp" "${PROJECT_SOURCE_DIR}/src/draw/ProgramCache.cpp"
+                  "${PROJECT_SOURCE_DIR}/src/draw/ProgramCode.cpp" "${PROJECT_SOURCE_DIR}/src/draw/ProgramFamilies.cpp"
+                  INCLUDE "${PROJECT_SOURCE_DIR}/src" LINK WarcraftXL::sdk ARGS "${WXL_STOCK_SHADERS}")
+wxl_modern_adt_embed_programs(wxl-modern-adt-programs)
+set_tests_properties(wxl-modern-adt-programs PROPERTIES SKIP_RETURN_CODE 77)
+# The compiled programs' cache on disk: written, read back, a damaged or foreign file a miss and deleted, pruned.
+wxl_add_unit_test(wxl-modern-adt-program-cache SOURCES ProgramCacheTest.cpp "${PROJECT_SOURCE_DIR}/src/draw/ProgramCache.cpp"
+                  "${PROJECT_SOURCE_DIR}/src/draw/ProgramCode.cpp" INCLUDE "${PROJECT_SOURCE_DIR}/src")
+# The retail water: its formulas against numbers from the disassembly. Given a folder of program containers (.bls) as an
+# argument, it also runs them in the program interpreter; the build writes none (the programs compile when the extension starts).
 wxl_add_unit_test(wxl-modern-adt-retail-water SOURCES RetailWaterTest.cpp RetailWaterNative.cpp RetailWaterPixel.cpp
                   RetailWaterSurface.cpp ${PROJECT_SOURCE_DIR}/src/water/WaterModel.cpp
                   ${PROJECT_SOURCE_DIR}/src/water/NativeWater.cpp

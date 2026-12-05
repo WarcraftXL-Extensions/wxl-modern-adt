@@ -4,7 +4,6 @@
 #include "draw/TerrainLights.hpp"
 
 #include "draw/Gx.hpp"
-#include "draw/OwnPrograms.hpp"
 #include "draw/Programs.hpp"
 #include "client/Types.hpp"
 #include "lights/MapLightUse.hpp"
@@ -133,7 +132,7 @@ namespace wxl_modern_adt::draw::terrainlights
 
     bool Install()
     {
-        if (!draw::programs::kBuilt)
+        if (!draw::programs::Ready(draw::programs::Feature::TerrainLights))
             return false;
         const bool hooked = g_setVertexShader.Attach("CMapRenderChunk::SetVertexShader (terrain lights)",
                                                      off::CMapRenderChunk::SetVertexShader, &SetVertexShader);

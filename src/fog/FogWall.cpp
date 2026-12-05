@@ -4,7 +4,7 @@
 
 #include "fog/FogWall.hpp"
 
-#include "draw/OwnPrograms.hpp"
+#include "draw/ProgramLibrary.hpp"
 #include "fog/FogWallDevice.hpp"
 #include "fog/FogWallFrontier.hpp"
 #include "fog/FogWallShape.hpp"
@@ -258,7 +258,7 @@ namespace wxl_modern_adt::fog::wall
 
     void Draw(const Frame& f)
     {
-        if (!draw::programs::kBuilt || !g_on || !f.device || !f.depth || f.mapId < 0)
+        if (!draw::programs::Ready(draw::programs::Feature::FogWall) || !g_on || !f.device || !f.depth || f.mapId < 0)
             return;
         if (f.mapId != g_map)
             MakeFrontier(f.mapId);

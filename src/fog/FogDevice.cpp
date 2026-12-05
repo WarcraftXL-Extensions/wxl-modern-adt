@@ -3,9 +3,10 @@
 
 #include "fog/FogDevice.hpp"
 
-#include "draw/OwnPrograms.hpp"
+#include "draw/ProgramLibrary.hpp"
 
 #include <cstring>
+#include <span>
 #include <vector>
 
 namespace wxl_modern_adt::fog::device
@@ -20,24 +21,24 @@ namespace wxl_modern_adt::fog::device
             p = nullptr;
         }
 
-        using draw::programs::Bytecode;
+        using draw::programs::Id;
 
-        /// No compiled bytecode in this build (draw/OwnPrograms.hpp): the passes are off, and a program asked for is refused.
-        bool MakeVs(IDirect3DDevice9* device, const Bytecode& code, IDirect3DVertexShader9*& out)
+        /// A program from the code compiled at start (draw/ProgramLibrary.hpp); empty code (not compiled) is refused.
+        bool MakeVs(IDirect3DDevice9* device, std::span<const uint8_t> code, IDirect3DVertexShader9*& out)
         {
-            if (!code.size)
+            if (code.empty())
                 return false;
-            std::vector<DWORD> aligned((code.size + 3) / 4);
-            std::memcpy(aligned.data(), code.data, code.size);
+            std::vector<DWORD> aligned((code.size() + 3) / 4);
+            std::memcpy(aligned.data(), code.data(), code.size());
             return SUCCEEDED(device->CreateVertexShader(aligned.data(), &out));
         }
 
-        bool MakePs(IDirect3DDevice9* device, const Bytecode& code, IDirect3DPixelShader9*& out)
+        bool MakePs(IDirect3DDevice9* device, std::span<const uint8_t> code, IDirect3DPixelShader9*& out)
         {
-            if (!code.size)
+            if (code.empty())
                 return false;
-            std::vector<DWORD> aligned((code.size + 3) / 4);
-            std::memcpy(aligned.data(), code.data, code.size);
+            std::vector<DWORD> aligned((code.size() + 3) / 4);
+            std::memcpy(aligned.data(), code.data(), code.size());
             return SUCCEEDED(device->CreatePixelShader(aligned.data(), &out));
         }
 
@@ -98,9 +99,11 @@ namespace wxl_modern_adt::fog::device
         const D3DVERTEXELEMENT9 volume[] = {{0, 0, D3DDECLTYPE_FLOAT3, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_POSITION, 0},
                                             {0, 12, D3DDECLTYPE_FLOAT2, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_TEXCOORD, 0},
                                             D3DDECL_END()};
-        bool ok = (m_fogVs || MakeVs(device, draw::programs::kNoBytecode, m_fogVs)) && (m_fogPs || MakePs(device, draw::programs::kNoBytecode, m_fogPs)) &&
+        bool ok = (m_fogVs || MakeVs(device, draw::programs::Code(Id::RetailFogVertex), m_fogVs)) &&
+                  (m_fogPs || MakePs(device, draw::programs::Code(Id::RetailFog), m_fogPs)) &&
                   (m_fogDecl || SUCCEEDED(device->CreateVertexDeclaration(quad, &m_fogDecl))) &&
-                  (m_volumeVs || MakeVs(device, draw::programs::kNoBytecode, m_volumeVs)) && (m_volumePs || MakePs(device, draw::programs::kNoBytecode, m_volumePs)) &&
+                  (m_volumeVs || MakeVs(device, draw::programs::Code(Id::FogVolumeVertex), m_volumeVs)) &&
+                  (m_volumePs || MakePs(device, draw::programs::Code(Id::FogVolume), m_volumePs)) &&
                   (m_volumeDecl || SUCCEEDED(device->CreateVertexDeclaration(volume, &m_volumeDecl)));
         if (!ok) {
             m_broken = true;

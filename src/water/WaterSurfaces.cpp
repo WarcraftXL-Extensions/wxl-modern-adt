@@ -5,7 +5,6 @@
 #include "water/WaterShared.hpp"
 
 #include "draw/Gx.hpp"
-#include "draw/OwnPrograms.hpp"
 #include "draw/Programs.hpp"
 #include "water/WaterDevice.hpp"
 #include "water/WaterModel.hpp"
@@ -66,7 +65,7 @@ namespace wxl_modern_adt::water::detail
                            Liquid::CMaterialSettings* settings)
         {
             auto pass = [&] { g_drawMagma(self, edx, env, geom, anim, camera, world, sphere, settings); };
-            if (!draw::programs::kBuilt || !g_on || !g_device || !settings)
+            if (!draw::programs::Ready(draw::programs::Feature::RetailSurface) || !g_on || !g_device || !settings)
                 return pass();
             TypeInfo& info = InfoOf(settings);
             const int kind = info.materialId == 13 ? 0 : info.materialId == 14 ? 1 : -1;

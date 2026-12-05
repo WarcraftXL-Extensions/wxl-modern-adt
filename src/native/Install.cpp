@@ -366,9 +366,6 @@ namespace wxl_modern_adt
             bind::SetReleaseHook(&draw::ReleasePassTextures);
         // The height blend reads a split tile's MTXP and MHID (loaded with its textures) and draws in the layer draws.
         draw::g_height = {freeArea};
-        if (!draw::programs::kBuilt)
-            wxl::Log::Info("own Direct3D 9 programs: not built in this version: the terrain draws the client's families, and the retail "
-                           "water and the fog passes stay off");
         // Blend meshes live in a split tile's root: the layer draws carry them, the setting followed live.
         const bool blendMeshes = freeArea;
         // Terrain chunks drawn through the stream buffers, their vertices made in ordinary memory (draw/StreamScratch.hpp): hooked

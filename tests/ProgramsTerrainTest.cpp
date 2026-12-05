@@ -9,11 +9,11 @@
 
 namespace programs_test
 {
-    void TerrainFamilies(const std::string& ours, const std::string& stock)
+    void TerrainFamilies(Ours ours, const std::string& stock)
     {
         constexpr int kSamples = 400, kHeightSamples = 100;
         for (const Family& f : kFamilies) {
-            const Container mine = ReadContainer(ReadFile(ours + "/Pixel/ps_3_0/" + f.ours + ".bls"));
+            const Container mine = ours(f.ours);
             const Container client = ReadContainer(ReadFile(stock + "/Pixel/ps_3_0/" + f.client + ".bls"));
             Check(mine.error.empty() && mine.programs.size() == f.count && client.programs.size() == f.count,
                   std::string(f.ours) + ": " + std::to_string(mine.programs.size()) + " programs beside " + f.client + "'s " +
@@ -101,7 +101,7 @@ namespace programs_test
                                                  std::to_string(worstHeight) + ")");
 
             // A chunk of five to eight layers in parts: the opaque first part and the added others give one blend of all.
-            const Container parts = ReadContainer(ReadFile(ours + "/Pixel/ps_3_0/" + f.pass + ".bls"));
+            const Container parts = ours(f.pass);
             const uint32_t modes = f.shadow >= slots::kTerrain3 ? 3 : 1;
             Check(parts.error.empty() && parts.programs.size() == slots::kPartSlots * slots::kTotals * modes,
                   std::string(f.pass) + ": " + std::to_string(parts.programs.size()) + " programs");

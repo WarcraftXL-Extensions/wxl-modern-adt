@@ -111,10 +111,10 @@ namespace programs_test
         }
     }
 
-    void BlendMeshPrograms(const std::string& ours)
+    void BlendMeshPrograms(Ours ours)
     {
         // The vertex program on sampled vertices and rows.
-        const Container vertex = ReadContainer(ReadFile(ours + "/Vertex/vs_3_0/TerrainBlendMeshVertex.bls"));
+        const Container vertex = ours("TerrainBlendMeshVertex");
         Check(vertex.error.empty() && vertex.programs.size() == 1, "TerrainBlendMeshVertex: one vertex program");
         if (vertex.programs.size() == 1) {
             Machine m(vertex.programs[0].code);
@@ -165,7 +165,7 @@ namespace programs_test
         }
 
         // The pixel programs: every permutation, height blend on and off, and its samplers where the draw binds them.
-        const Container pixel = ReadContainer(ReadFile(ours + "/Pixel/ps_3_0/TerrainBlendMesh.bls"));
+        const Container pixel = ours("TerrainBlendMesh");
         Check(pixel.error.empty() && pixel.programs.size() == 32, "TerrainBlendMesh: 32 pixel programs");
         if (pixel.programs.size() != 32)
             return;

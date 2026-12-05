@@ -4,6 +4,7 @@
 #include "ModernAdt.hpp"
 #include "DeviceRelease.hpp"
 #include "draw/DiagnosticsSettings.settings.hpp"
+#include "draw/Programs.hpp"
 #include "draw/TerrainLights.hpp"
 #include "far/FarSettings.settings.hpp"
 #include "fog/FogSettings.settings.hpp"
@@ -49,6 +50,10 @@ class ModernAdt : public Extension
             return static_cast<const wxl_modern_adt::client::Liquid::CMaterialSettings*>(
                 reinterpret_cast<wxl::offsets::Liquid::CSettingsBank::GetSettingsFn>(wxl::offsets::Liquid::CSettingsBank::GetSettings)(type));
         });
+        // The extension's own programs compiled (or read from the cache) before the client makes its device; a family that
+        // cannot be made leaves its draws to the client's programs, and its pass off.
+        if (m_native.Values().Enabled)
+            wxl_modern_adt::draw::programs::Adopt(wxl_modern_adt::draw::programs::Build({}));
         wxl_modern_adt::InstallNative(m_native.Values(), m_far.Values(), m_fog.Values(), m_water.Values(), m_sound.Values(),
                                       m_diagnostics.Values());
         // Changed() is raised for each setting of the extension, whichever group holds it, once every group has taken the

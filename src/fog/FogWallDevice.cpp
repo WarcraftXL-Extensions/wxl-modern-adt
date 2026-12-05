@@ -3,9 +3,10 @@
 
 #include "fog/FogWallDevice.hpp"
 
-#include "draw/OwnPrograms.hpp"
+#include "draw/ProgramLibrary.hpp"
 
 #include <cstring>
+#include <span>
 
 namespace wxl_modern_adt::fog::device
 {
@@ -19,13 +20,13 @@ namespace wxl_modern_adt::fog::device
             p = nullptr;
         }
 
-        /// A program's bytes at DWORD alignment, as the device reads them. No compiled bytecode in this build
-        /// (draw/OwnPrograms.hpp): the pass is off, and the program asked for is empty.
-        std::vector<DWORD> Aligned(const draw::programs::Bytecode& code)
+        /// A program's bytes at DWORD alignment, as the device reads them: the code compiled at start
+        /// (draw/ProgramLibrary.hpp), empty when it was not compiled.
+        std::vector<DWORD> Aligned(std::span<const uint8_t> code)
         {
-            std::vector<DWORD> words((code.size + 3) / 4);
-            if (code.size)
-                std::memcpy(words.data(), code.data, code.size);
+            std::vector<DWORD> words((code.size() + 3) / 4);
+            if (!code.empty())
+                std::memcpy(words.data(), code.data(), code.size());
             return words;
         }
 
@@ -60,10 +61,10 @@ namespace wxl_modern_adt::fog::device
         }
         if (!m_vs || !m_ps || !m_decl) {
             const D3DVERTEXELEMENT9 quad[] = {{0, 0, D3DDECLTYPE_FLOAT2, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_POSITION, 0}, D3DDECL_END()};
-            const auto vs = Aligned(draw::programs::kNoBytecode);
-            const auto ps = Aligned(draw::programs::kNoBytecode);
-            const bool ok = (m_vs || SUCCEEDED(device->CreateVertexShader(vs.data(), &m_vs))) &&
-                            (m_ps || SUCCEEDED(device->CreatePixelShader(ps.data(), &m_ps))) &&
+            const auto vs = Aligned(draw::programs::Code(draw::programs::Id::FogWallVertex));
+            const auto ps = Aligned(draw::programs::Code(draw::programs::Id::FogWall));
+            const bool ok = (m_vs || (!vs.empty() && SUCCEEDED(device->CreateVertexShader(vs.data(), &m_vs)))) &&
+                            (m_ps || (!ps.empty() && SUCCEEDED(device->CreatePixelShader(ps.data(), &m_ps)))) &&
                             (m_decl || SUCCEEDED(device->CreateVertexDeclaration(quad, &m_decl)));
             if (!ok) {
                 m_broken = true;

@@ -9,10 +9,10 @@ namespace programs_test
     /// client's (Vertex/vs_3_0/Terrain.bls, 128): with no light the client's permutation without point lights, with three the
     /// client's with them (its rows c28-c36 as ours c50-c58, the end's window off), every output it declares the same; then
     /// a light faded to 0 over the last quarter of its reach, and 32 lights summed.
-    void TerrainLightsVertex(const std::string& ours, const std::string& stock)
+    void TerrainLightsVertex(Ours ours, const std::string& stock)
     {
         const Container client = ReadContainer(ReadFile(stock + "/Vertex/vs_3_0/Terrain.bls"));
-        const Container mine = ReadContainer(ReadFile(ours + "/Vertex/vs_3_0/TerrainLightsVertex.bls"));
+        const Container mine = ours("TerrainLightsVertex");
         Check(client.error.empty() && client.programs.size() == 128, "Terrain.bls: the client's 128 vertex programs");
         Check(mine.error.empty() && mine.programs.size() == 64, "TerrainLightsVertex: 64 programs (" + mine.error + ")");
         if (client.programs.size() != 128 || mine.programs.size() != 64)

@@ -13,7 +13,6 @@
 
 #include "draw/ClientTexture.hpp"
 #include "draw/Gx.hpp"
-#include "draw/OwnPrograms.hpp"
 #include "draw/Programs.hpp"
 #include "water/NativeWater.hpp"
 #include "water/WaterDevice.hpp"
@@ -47,7 +46,7 @@ namespace wxl_modern_adt::water::detail
         bool Ready(Liquid::CMaterialSettings* settings, bool spec, wxl::Scene*& scene, WXL_SceneFrame& frame, WXL_LightState& light,
                    CGxShader* (&vertex)[4], CGxShader*& pixel)
         {
-            if (!draw::programs::kBuilt || !g_on || !g_device || !settings)
+            if (!draw::programs::Ready(draw::programs::Feature::RetailWater) || !g_on || !g_device || !settings)
                 return false;
             scene = SceneNow();
             if (!scene) {

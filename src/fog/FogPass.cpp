@@ -6,7 +6,7 @@
 #include "fog/FogShared.hpp"
 
 #include "draw/Gx.hpp"
-#include "draw/OwnPrograms.hpp"
+#include "draw/ProgramLibrary.hpp"
 #include "fog/FogWall.hpp"
 #include "fog/VolumeFog.hpp"
 
@@ -114,8 +114,8 @@ namespace wxl_modern_adt::fog
                 PassNative(volumes);
                 return;
             }
-            // The Direct3D 9 passes need the extension's own programs (draw/OwnPrograms.hpp): none is built, nothing is drawn.
-            if (!draw::programs::kBuilt)
+            // The Direct3D 9 passes need the extension's own programs (draw/ProgramLibrary.hpp): without them nothing is drawn.
+            if (!draw::programs::Ready(draw::programs::Feature::RetailFog))
                 return;
             const bool fogNow = g_active && !g_drawn;
             if (fogNow) {
@@ -372,8 +372,8 @@ namespace wxl_modern_adt::fog
             g_active = true;
             return;
         }
-        // The Direct3D 9 pass needs the extension's own programs (draw/OwnPrograms.hpp): none is built, the client's fog stays.
-        if (!draw::programs::kBuilt)
+        // The Direct3D 9 pass needs the extension's own programs (draw/ProgramLibrary.hpp): without them the client's fog stays.
+        if (!draw::programs::Ready(draw::programs::Feature::RetailFog))
             return;
         wxl::Scene* scene = SceneNow();
         if (!scene) {

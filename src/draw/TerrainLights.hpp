@@ -16,7 +16,7 @@ namespace wxl_modern_adt::draw::terrainlights
     /// The lights the program reads at most (its MAX_LIGHTS: c50 + 4 * 48 - 1 = c241, under vs_3_0's 256 rows).
     inline constexpr uint32_t kMaxLights = 48;
 
-    /// Hooks CMapRenderChunk::SetVertexShader; false when it could not be hooked. Nothing is hooked while the own programs
-    /// are not built (draw/OwnPrograms.hpp): the client's draws run.
+    /// Hooks CMapRenderChunk::SetVertexShader; false when it could not be hooked. Nothing is hooked while TerrainLightsVertex
+    /// is not ready (draw/Programs.hpp, compiled at start): the client's draws run.
     bool Install();
 }

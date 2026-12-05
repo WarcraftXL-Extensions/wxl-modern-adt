@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The terrain's own pixel programs (programs/*.hlsl), found by the client program they stand in for. None is built in this
-// version (draw/OwnPrograms.hpp): every getter below answers null and the client's draw runs.
+// The extension's own programs on the device: the terrain's, the blend meshes', the retail water's and surface liquids',
+// made through the client's ShaderCreate once a family, their code the bytecode compiled at start (draw/ProgramBuild.hpp,
+// kept by draw/ProgramLibrary.hpp). A program that is not ready leaves its draw to the client's programs.
 
 #pragma once
 
-#include "draw/OwnPrograms.hpp"
+#include "draw/ProgramLibrary.hpp"
 #include "draw/ProgramSlots.hpp"
 #include "client/Types.hpp"
 
@@ -12,6 +13,10 @@
 
 namespace wxl_modern_adt::draw::programs
 {
+    /// The programs compiled at start, kept for the device to make its shaders from (replacing any before, and forgetting
+    /// the programs made from those).
+    void Adopt(Library&& library);
+
     /// What the client's bound single-pass program is: its shadow family and its index there (its permutation).
     struct ClientProgram
     {
@@ -49,7 +54,7 @@ namespace wxl_modern_adt::draw::programs
     client::CGxShader* RetailSurfaceVertex();
     client::CGxShader* RetailSurfacePixel(uint32_t kind);
 
-    /// Programs made and refused so far (the log and the tests).
+    /// Families made on the device and refused by it so far (the log and the tests).
     struct Counters
     {
         uint32_t families = 0, refused = 0;

@@ -6,7 +6,6 @@
 
 #include "water/WaterShared.hpp"
 
-#include "draw/OwnPrograms.hpp"
 #include "draw/PassClock.hpp"
 #include "draw/Programs.hpp"
 #include "fog/RetailFog.hpp"
@@ -342,7 +341,8 @@ namespace wxl_modern_adt::water
             g_nativePassArmed = true;
             return;
         }
-        if (!draw::programs::kBuilt || !g_on || !g_device)
+        if ((!draw::programs::Ready(draw::programs::Feature::RetailWater) && !draw::programs::Ready(draw::programs::Feature::RetailSurface)) ||
+            !g_on || !g_device)
             return;
         wxl::Scene* scene = SceneNow();
         if (!scene)

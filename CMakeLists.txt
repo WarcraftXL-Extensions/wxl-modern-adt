@@ -52,10 +52,23 @@ wxl_add_extension(wxl-modern-adt
     LINK WarcraftXL::offsets wxl-modern-adt-format wxl-modern-adt-far wxl-modern-adt-sound)
 target_include_directories(wxl-modern-adt PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 
-# The extension's own Direct3D 9 programs (programs/*.hlsl and shaders/*.hlsl: the terrain families, the retail water and
-# surface liquids, the fog passes) are not built in this version: no bytecode is produced, nothing is
-# embedded, and every feature that draws with one is off (src/draw/OwnPrograms.hpp). The sources stay for the change that
-# compiles them when the game runs.
+# The extension's own Direct3D 9 programs: the HLSL of programs/ (the terrain families, the blend meshes, the retail water
+# and surface liquids) and of shaders/ (the fog passes, and RetailFog.hlsli they include) embedded as text
+# (TerrainPixel.hlsl.hpp and the others, constants kTerrainPixelHlsl and the others) and compiled to shader model 3.0 when
+# the extension starts (src/draw/ProgramBuild.cpp, cached under the client's Cache\wxl-modern-adt). A feature whose
+# programs are not ready draws with the client's programs or stays off (src/draw/ProgramLibrary.hpp). Every target that
+# builds src/draw/ProgramBuild.cpp embeds them.
+function(wxl_modern_adt_embed_programs target)
+    foreach(name BlendMesh RetailSurface RetailWater TerrainPixel TerrainVertex)
+        wxl_embed_text(${target} "${name}.hlsl.hpp" "k${name}Hlsl" "${PROJECT_SOURCE_DIR}/programs/${name}.hlsl")
+    endforeach()
+    foreach(name FogVolume FogWall RetailFog VolumeFogComposite VolumeFogMarch)
+        wxl_embed_text(${target} "${name}.hlsl.hpp" "k${name}Hlsl" "${PROJECT_SOURCE_DIR}/shaders/${name}.hlsl")
+    endforeach()
+    wxl_embed_text(${target} "RetailFog.hlsli.hpp" "kRetailFogHlsli" "${PROJECT_SOURCE_DIR}/shaders/RetailFog.hlsli")
+endfunction()
+wxl_modern_adt_embed_programs(wxl-modern-adt)
+
 set(WXL_MODERN_ADT_OUTPUT_DIR "${CMAKE_BINARY_DIR}/Extensions/wxl-modern-adt")
 
 # The native programs (wxl.gxnative, a renderer that draws the client's GX stream itself): shaders/native/<name>.hlsl

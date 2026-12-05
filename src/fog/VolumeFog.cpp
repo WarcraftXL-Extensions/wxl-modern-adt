@@ -3,7 +3,7 @@
 
 #include "fog/VolumeFog.hpp"
 
-#include "draw/OwnPrograms.hpp"
+#include "draw/ProgramLibrary.hpp"
 #include "fog/VolumeFogData.hpp"
 #include "fog/VolumeFogDevice.hpp"
 #include "fog/VolumeLightGrid.hpp"
@@ -191,7 +191,7 @@ namespace wxl_modern_adt::fog::volume
 
     void Draw(const Frame& f)
     {
-        if (!draw::programs::kBuilt || !g_on || !f.device || !f.depth || !f.record)
+        if (!draw::programs::Ready(draw::programs::Feature::VolumeFog) || !g_on || !f.device || !f.depth || !f.record)
             return;
         Load();
         if (g_defs.empty())
