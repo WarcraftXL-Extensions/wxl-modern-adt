@@ -137,6 +137,16 @@ wxl_add_stock_test(wxl-modern-adt-draw SOURCES DrawStockTest.cpp ${WXL_MODERN_AD
 target_include_directories(wxl-modern-adt-draw PRIVATE "${PROJECT_SOURCE_DIR}/src")
 wxl_add_stock_test(wxl-modern-adt-layer-pass SOURCES LayerPassTest.cpp ${WXL_MODERN_ADT_NATIVE} LINK WarcraftXL::sdk)
 target_include_directories(wxl-modern-adt-layer-pass PRIVATE "${PROJECT_SOURCE_DIR}/src")
+# The height blend and the blend meshes on made-up retail chunks, beside the client's own draw where they do not
+# apply, their programs compiled as the module compiles them at start (skipped without $WXL_WOW_EXE).
+wxl_add_stock_test(wxl-modern-adt-height-blend SOURCES HeightBlendTest.cpp ${WXL_MODERN_ADT_NATIVE}
+                   "${PROJECT_SOURCE_DIR}/src/draw/ProgramBuild.cpp" "${PROJECT_SOURCE_DIR}/src/draw/ProgramCache.cpp" LINK WarcraftXL::sdk)
+wxl_modern_adt_embed_programs(wxl-modern-adt-height-blend)
+target_include_directories(wxl-modern-adt-height-blend PRIVATE "${PROJECT_SOURCE_DIR}/src")
+wxl_add_stock_test(wxl-modern-adt-blend-mesh SOURCES BlendMeshTest.cpp ${WXL_MODERN_ADT_NATIVE}
+                   "${PROJECT_SOURCE_DIR}/src/draw/ProgramBuild.cpp" "${PROJECT_SOURCE_DIR}/src/draw/ProgramCache.cpp" LINK WarcraftXL::sdk)
+wxl_modern_adt_embed_programs(wxl-modern-adt-blend-mesh)
+target_include_directories(wxl-modern-adt-blend-mesh PRIVATE "${PROJECT_SOURCE_DIR}/src")
 # What the drawing features meet over corpora of maps, every chunk past four layers decoded as the pass decodes it
 # (WXL_CORPUS_DIR, folders separated by ';'; skipped without).
 add_executable(wxl-modern-adt-draw-corpus DrawCorpus.cpp DrawCorpusTile.cpp DrawCorpusBlend.cpp DrawCorpusHeight.cpp

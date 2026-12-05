@@ -488,6 +488,7 @@ int main(int argc, char** argv)
         Check(false, why.c_str());
         return test::Result();
     }
+    draw::programs::Adopt(draw::programs::Build({})); // the library the module compiles at start
     drawfx::Install();
     using wxl::stock::Stub;
     Stub(off::CGxDevice::ShaderCreate, reinterpret_cast<const void*>(&ShaderCreate));

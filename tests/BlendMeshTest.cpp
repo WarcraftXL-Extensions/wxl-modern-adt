@@ -460,6 +460,7 @@ int main(int argc, char** argv)
     }
     drawfx::Install();
     g_vtable[42] = reinterpret_cast<void*>(&DrawBatch);
+    draw::programs::Adopt(draw::programs::Build({})); // the library the module compiles at start
     using wxl::stock::Stub;
     Stub(off::CGxDevice::ShaderCreate, reinterpret_cast<const void*>(&ShaderCreate));
     Stub(off::SMemAlloc, reinterpret_cast<const void*>(&HeapAlloc));
