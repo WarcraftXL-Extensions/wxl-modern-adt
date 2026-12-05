@@ -1,27 +1,30 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// CMapChunk::CreateRefs with split tiles: _obj0's MCRW and MCRD, placements named by FileDataID, absent files left out.
+// CMapChunk::CreateRefs replaced whole: the placements a terrain chunk references made and linked to it, map objects
+// (MODF) first, then doodads (M2, MDDF). A destructible building gives no placement, only (for one building) a world
+// proxy. A split tile's refs come from its _obj0 MCNK (MCRW, MCRD), its names by FileDataID or from _obj0's tables, a
+// placement whose file is absent left out; its far doodads may wait (FarCreate). SplitPlacement names a split tile's
+// placement for these refs and for the far pass.
 
-
-#include "client/Types.hpp"
 #include "bind/ChunkLayers.hpp"
 #include "bind/FileCheck.hpp"
 #include "bind/FileNames.hpp"
+#include "bind/SplitArea.hpp"
 #include "bind/SplitTile.hpp"
 #include "native/FarCreate.hpp"
+#include "native/Natives.hpp"
 
 #include "wxl/Log.hpp"
-
-#include <cmath>
-#include <cstdio>
-
-#include <new>
-#include <typeinfo>
 #include "wxl/offsets/CMap.hpp"
 #include "wxl/offsets/CMapDoodadDef.hpp"
 #include "wxl/offsets/TSHashTable.hpp"
 #include "wxl/offsets/TSList.hpp"
 #include "wxl/offsets/World.hpp"
 #include "wxl/offsets/free/S.hpp"
+
+#include <atomic>
+#include <cmath>
+#include <cstring>
+#include <span>
 
 namespace wxl_modern_adt::native
 {
@@ -31,298 +34,266 @@ namespace wxl_modern_adt::native
     {
         namespace stock
         {
-            inline const auto TSHashTable_CMapObjDef_HASHKEY_NONE_Ptr = reinterpret_cast<CMapObjDef *(__fastcall*)(TSHashTable_CMapObjDef_HASHKEY_NONE*, void*, uint32_t, const HASHKEY_NONE &)>(::wxl::offsets::TSHashTable_CMapObjDef_HASHKEY_NONE::Ptr);
-            inline const auto SysMsgPrintf = reinterpret_cast<int32_t(__cdecl*)(STATUS_TYPE, uint32_t, const char *, ...)>(::wxl::offsets::SysMsgPrintf);
-            inline const auto World_FindOrCreateDestructibleProxy = reinterpret_cast<void(__cdecl*)(CDestructibleProxy *)>(::wxl::offsets::World::FindOrCreateDestructibleProxy);
-            inline const auto CMap_CreateMapObjDef = reinterpret_cast<CMapObjDef *(__cdecl*)(char *, SMMapObjDef *, C3Vector *, bool)>(::wxl::offsets::CMap::CreateMapObjDef_7BF460);
-            inline const auto CMap_AllocBaseObjLink = reinterpret_cast<CMapBaseObjLink *(__cdecl*)(CMapBaseObj *)>(::wxl::offsets::CMap::AllocBaseObjLink);
-            inline const auto TSList_CMapBaseObjLink_TSGetExplicitLink_CMapBaseObjLink_LinkToTail = reinterpret_cast<void(__fastcall*)(TSList_CMapBaseObjLink_TSGetExplicitLink_CMapBaseObjLink*, void*, CMapBaseObjLink *)>(::wxl::offsets::TSList_DBCache_GuildStats_C_int_HASHKEY_INT_DBCACHEHASH_TSGetExplicitLink_DBCache_GuildStats_C_int_HASHKEY_INT_DBCACHEHASH::LinkToTail);
-            inline const auto CMap_CreateDoodadDef = reinterpret_cast<CMapDoodadDef *(__cdecl*)(const char *, SMDoodadDef *, C3Vector *)>(::wxl::offsets::CMap::CreateDoodadDef_7BECD0);
-            inline const auto CMapDoodadDef_ExtendBounds = reinterpret_cast<void(__cdecl*)(CMapDoodadDef *, CMapBaseObj *)>(::wxl::offsets::CMapDoodadDef::ExtendBounds);
-            inline auto& CMap_mapObjDefHash = *reinterpret_cast<TSHashTable_CMapObjDef_HASHKEY_NONE*>(::wxl::offsets::CMap::mapObjDefHash);
-            inline auto& CMap_s_mapObjDefHashKey = *reinterpret_cast<HASHKEY_NONE*>(::wxl::offsets::CMap::s_mapObjDefHashKey);
-            inline auto& CMap_s_destructibleProxyList = *reinterpret_cast<TSExplicitList_CDestructibleProxy_4*>(::wxl::offsets::CMap::s_destructibleProxyList);
-        }
-    }
-
-    // C3Vector::C3Vector, inlined in Wow.exe: a function of its own here.
-    static void __cdecl C3Vector_ctor(C3Vector* self, float x, float y, float z)
-    {
-        self->x = x;
-        self->y = y;
-        self->z = z;
-    }
-
-    // TSLink<CDestructibleProxy>::RawNext, inlined in Wow.exe: a function of its own here.
-    static CDestructibleProxy * __cdecl TSLink_CDestructibleProxy_RawNext(TSLink_CDestructibleProxy* self)
-    {
-        using T [[maybe_unused]] = CDestructibleProxy;
-        return self->m_next;
-    }
-
-    // TSGetExplicitLink<CDestructibleProxy>::Link, inlined in Wow.exe: a function of its own here.
-    static TSLink_CDestructibleProxy * __cdecl TSGetExplicitLink_CDestructibleProxy_Link(CDestructibleProxy * nodeptr, ptrdiff_t linkoffset)
-    {
-        using T [[maybe_unused]] = CDestructibleProxy;
-        return reinterpret_cast<TSLink_CDestructibleProxy*>(reinterpret_cast<uint8_t*>(nodeptr) + linkoffset);
-    }
-
-    // TSList<CDestructibleProxy, TSGetExplicitLink<CDestructibleProxy>>::Link, inlined in Wow.exe: a function of its own here.
-    static TSLink_CDestructibleProxy * __cdecl TSList_CDestructibleProxy_TSGetExplicitLink_Link(TSList_CDestructibleProxy_TSGetExplicitLink_CDestructibleProxy* self, CDestructibleProxy * ptr)
-    {
-        using T [[maybe_unused]] = CDestructibleProxy;
-        using TGetLink [[maybe_unused]] = TSGetExplicitLink_CDestructibleProxy;
-        return ptr ? TSGetExplicitLink_CDestructibleProxy_Link(ptr, self->m_linkoffset) : &self->m_terminator;
-    }
-
-    // TSList<CDestructibleProxy, TSGetExplicitLink<CDestructibleProxy>>::RawNext, inlined in Wow.exe: a function of its own here.
-    static CDestructibleProxy * __cdecl TSList_CDestructibleProxy_TSGetExplicitLink_RawNext(TSList_CDestructibleProxy_TSGetExplicitLink_CDestructibleProxy* self, CDestructibleProxy * ptr)
-    {
-        using T [[maybe_unused]] = CDestructibleProxy;
-        using TGetLink [[maybe_unused]] = TSGetExplicitLink_CDestructibleProxy;
-        return TSLink_CDestructibleProxy_RawNext(TSList_CDestructibleProxy_TSGetExplicitLink_Link(self, ptr));
-    }
-
-    // TSGetExplicitLink<CMapBaseObjLink>::Link, inlined in Wow.exe: a function of its own here.
-    static TSLink_CMapBaseObjLink * __cdecl TSGetExplicitLink_CMapBaseObjLink_Link(CMapBaseObjLink * nodeptr, ptrdiff_t linkoffset)
-    {
-        using T [[maybe_unused]] = CMapBaseObjLink;
-        return reinterpret_cast<TSLink_CMapBaseObjLink*>(reinterpret_cast<uint8_t*>(nodeptr) + linkoffset);
-    }
-
-    // TSList<CMapBaseObjLink, TSGetExplicitLink<CMapBaseObjLink>>::Link, inlined in Wow.exe: a function of its own here.
-    static TSLink_CMapBaseObjLink * __cdecl TSList_CMapBaseObjLink_TSGetExplicitLink_Link(TSList_CMapBaseObjLink_TSGetExplicitLink_CMapBaseObjLink* self, CMapBaseObjLink * ptr)
-    {
-        using T [[maybe_unused]] = CMapBaseObjLink;
-        using TGetLink [[maybe_unused]] = TSGetExplicitLink_CMapBaseObjLink;
-        return ptr ? TSGetExplicitLink_CMapBaseObjLink_Link(ptr, self->m_linkoffset) : &self->m_terminator;
-    }
-
-    // TSLink<CMapBaseObjLink>::NextLink, inlined in Wow.exe: a function of its own here.
-    static TSLink_CMapBaseObjLink * __cdecl TSLink_CMapBaseObjLink_NextLink(TSLink_CMapBaseObjLink* self, ptrdiff_t linkoffset)
-    {
-        using T [[maybe_unused]] = CMapBaseObjLink;
-        uintptr_t next = reinterpret_cast<uintptr_t>(self->m_next);
-
-        if ((next & 1) || !next) {
-            return reinterpret_cast<TSLink_CMapBaseObjLink*>(next & ~static_cast<uintptr_t>(1));
-        }
-
-        if (linkoffset < 0) {
-            linkoffset = reinterpret_cast<uint8_t*>(self) - reinterpret_cast<uint8_t*>(self->m_prevLink->m_next);
-        }
-
-        return reinterpret_cast<TSLink_CMapBaseObjLink*>(reinterpret_cast<uint8_t*>(self->m_next) + linkoffset);
-    }
-
-    // TSLink<CMapBaseObjLink>::Unlink, inlined in Wow.exe: a function of its own here.
-    static void __cdecl TSLink_CMapBaseObjLink_Unlink(TSLink_CMapBaseObjLink* self)
-    {
-        using T [[maybe_unused]] = CMapBaseObjLink;
-        if (self->m_prevLink) {
-            TSLink_CMapBaseObjLink_NextLink(self, -1)->m_prevLink = self->m_prevLink;
-            self->m_prevLink->m_next = self->m_next;
-            self->m_prevLink = nullptr;
-            self->m_next = nullptr;
-        }
-    }
-
-    // TSList<CMapBaseObjLink, TSGetExplicitLink<CMapBaseObjLink>>::LinkNode, inlined in Wow.exe: a function of its own here.
-    static void __cdecl TSList_CMapBaseObjLink_TSGetExplicitLink_LinkNode(TSList_CMapBaseObjLink_TSGetExplicitLink_CMapBaseObjLink* self, CMapBaseObjLink * ptr, uint32_t linktype, CMapBaseObjLink * existingptr)
-    {
-        using T [[maybe_unused]] = CMapBaseObjLink;
-        using TGetLink [[maybe_unused]] = TSGetExplicitLink_CMapBaseObjLink;
-        TSLink_CMapBaseObjLink* link = TSList_CMapBaseObjLink_TSGetExplicitLink_Link(self, ptr);
-        TSLink_CMapBaseObjLink_Unlink(link);
-
-        TSLink_CMapBaseObjLink* existinglink = TSList_CMapBaseObjLink_TSGetExplicitLink_Link(self, existingptr);
-
-        if (linktype == 1) {
-            link->m_prevLink = existinglink;
-            link->m_next = existinglink->m_next;
-            TSLink_CMapBaseObjLink_NextLink(existinglink, self->m_linkoffset)->m_prevLink = link;
-            existinglink->m_next = ptr;
-        } else {
-            link->m_prevLink = existinglink->m_prevLink;
-            link->m_next = existinglink->m_prevLink->m_next;
-            existinglink->m_prevLink->m_next = ptr;
-            existinglink->m_prevLink = link;
-        }
-    }
-
-    // TSList<CMapBaseObjLink, TSGetExplicitLink<CMapBaseObjLink>>::LinkToTail, inlined in Wow.exe: a function of its own here.
-    static void __cdecl TSList_CMapBaseObjLink_TSGetExplicitLink_LinkToTail(TSList_CMapBaseObjLink_TSGetExplicitLink_CMapBaseObjLink* self, CMapBaseObjLink * ptr)
-    {
-        using T [[maybe_unused]] = CMapBaseObjLink;
-        using TGetLink [[maybe_unused]] = TSGetExplicitLink_CMapBaseObjLink;
-        TSList_CMapBaseObjLink_TSGetExplicitLink_LinkNode(self, ptr, 2, nullptr);
-    }
-
-    // TSLink<CDestructibleProxy>::Next, inlined in Wow.exe: a function of its own here.
-    static CDestructibleProxy * __cdecl TSLink_CDestructibleProxy_Next(TSLink_CDestructibleProxy* self)
-    {
-        using T [[maybe_unused]] = CDestructibleProxy;
-        return (reinterpret_cast<uintptr_t>(self->m_next) & 1) ? nullptr : self->m_next;
-    }
-
-    // TSList<CDestructibleProxy, TSGetExplicitLink<CDestructibleProxy>>::Head, inlined in Wow.exe: a function of its own here.
-    static CDestructibleProxy * __cdecl TSList_CDestructibleProxy_TSGetExplicitLink_Head(TSList_CDestructibleProxy_TSGetExplicitLink_CDestructibleProxy* self)
-    {
-        using T [[maybe_unused]] = CDestructibleProxy;
-        using TGetLink [[maybe_unused]] = TSGetExplicitLink_CDestructibleProxy;
-        return TSLink_CDestructibleProxy_Next(&(self->m_terminator));
-    }
-
-    // TSList<CDestructibleProxy, TSGetExplicitLink<CDestructibleProxy>>::IsEnd, inlined in Wow.exe: a function of its own here.
-    static int32_t __cdecl TSList_CDestructibleProxy_TSGetExplicitLink_IsEnd(CDestructibleProxy * ptr)
-    {
-        using T [[maybe_unused]] = CDestructibleProxy;
-        using TGetLink [[maybe_unused]] = TSGetExplicitLink_CDestructibleProxy;
-        return (reinterpret_cast<uintptr_t>(ptr) & 1) || !ptr;
-    }
-
-    /// A split tile's placement `ref` (a map object or a doodad), its name in `name`: by FileDataID when its flag
-    /// says so (the name from the FileDataID tables, the client's caches share it), else from _obj0's name table. False, and the
-    /// placement left out (told once), when the tile has no such placement or name, or the archives lack the file.
-    bool SplitPlacement(const CMapArea* area, const bind::SplitArea* split, uint32_t ref, bool mapObj, char (&name)[bind::kNameSize])
-    {
-        static bool s_badRefTold = false;
-        const uint32_t count = static_cast<uint32_t>(mapObj ? area->m_mapObjDefCount : area->m_doodadDefCount);
-        const uint32_t nameId = ref < count ? (mapObj ? area->m_mapObjDef[ref].m_nameId : area->m_doodadDef[ref].m_nameId) : 0;
-        const bool byId = ref < count && (mapObj ? (area->m_mapObjDef[ref].m_flags & 0x8) : (area->m_doodadDef[ref].m_flags & 0x40));
-        const uint32_t nameCount = mapObj ? split->wmoNameCount : split->m2NameCount;
-        const uint32_t namesSize = mapObj ? split->wmoNamesSize : split->m2NamesSize;
-        const uint32_t* offsets = mapObj ? area->m_wmoFilenamesOffsets : area->m_modelFilenamesOffsets;
-        const char* names = mapObj ? area->m_wmoFileNames : area->m_m2FileNames;
-
-        if (ref >= count || (!byId && (nameId >= nameCount || offsets[nameId] >= namesSize))) {
-            if (!s_badRefTold) {
-                wxl::Log::Warn("terrain: tile {},{} refers to a placement or name it does not have ({} {}): left out", area->m_index.x, area->m_index.y, mapObj ? "map object" : "doodad", ref);
+            namespace off = ::wxl::offsets;
+            inline const auto CreateMapObjDef =
+                reinterpret_cast<CMapObjDef*(__cdecl*)(char*, SMMapObjDef*, C3Vector*, bool)>(off::CMap::CreateMapObjDef_7BF460);
+            inline const auto CreateDoodadDef =
+                reinterpret_cast<CMapDoodadDef*(__cdecl*)(const char*, SMDoodadDef*, C3Vector*)>(off::CMap::CreateDoodadDef_7BECD0);
+            inline const auto AllocBaseObjLink = reinterpret_cast<CMapBaseObjLink*(__cdecl*)(CMapBaseObj*)>(off::CMap::AllocBaseObjLink);
+            // The client's shared list tail link (thiscall on the list, the node).
+            inline const auto LinkToTail = reinterpret_cast<void(__fastcall*)(void*, void*, void*)>(
+                off::TSList_DBCache_GuildStats_C_int_HASHKEY_INT_DBCACHEHASH_TSGetExplicitLink_DBCache_GuildStats_C_int_HASHKEY_INT_DBCACHEHASH::LinkToTail);
+            inline const auto ExtendBounds =
+                reinterpret_cast<void(__cdecl*)(CMapDoodadDef*, CMapChunk*)>(off::CMapDoodadDef::ExtendBounds);
+            inline const auto MapObjDefPtr = reinterpret_cast<CMapObjDef*(__fastcall*)(void*, void*, uint32_t, const void*)>(
+                off::TSHashTable_CMapObjDef_HASHKEY_NONE::Ptr);
+            inline const auto FindOrCreateDestructibleProxy =
+                reinterpret_cast<void(__cdecl*)(CDestructibleProxy*)>(off::World::FindOrCreateDestructibleProxy);
+            inline const auto SysMsgPrintf = reinterpret_cast<int32_t(__cdecl*)(int32_t, uint32_t, const char*, ...)>(off::SysMsgPrintf);
+            inline CMapObjDef* PlacedMapObjDef(uint32_t uniqueId)
+            {
+                return MapObjDefPtr(reinterpret_cast<void*>(off::CMap::mapObjDefHash), nullptr, uniqueId,
+                                    reinterpret_cast<const void*>(off::CMap::s_mapObjDefHashKey));
             }
+            inline const TSExplicitList_CDestructibleProxy_4& DestructibleProxies()
+            {
+                return *reinterpret_cast<const TSExplicitList_CDestructibleProxy_4*>(off::CMap::s_destructibleProxyList);
+            }
+        }
 
-            s_badRefTold = true;
+        constexpr float kHalfWorld = 17066.666f;
+        constexpr uint16_t kDestructible = 0x1;
+        constexpr uint16_t kMapObjByFileDataId = 0x8;
+        constexpr uint16_t kDoodadByFileDataId = 0x40;
+        /// The one destructible building that gets a world proxy here.
+        constexpr uint32_t kProxyBuilding = 0x5476ED;
+        constexpr float kFlatRadius = 0.001f;
+        constexpr float kFlatFallback = 50.0f;
+        constexpr int32_t kStatusError = STATUS_ERROR;
+        constexpr uint32_t kNameChars = bind::kNameSize - 1;
+
+        uint32_t RefAt(const uint32_t* refs, uint32_t i)
+        {
+            uint32_t ref;
+            std::memcpy(&ref, refs + i, sizeof ref);
+            return ref;
+        }
+
+        bool Tagged(const void* p) { return !p || (reinterpret_cast<uintptr_t>(p) & 1); }
+
+        /// Whether a destructible proxy of the client's list already holds this building.
+        bool HasProxy(uint32_t uniqueId)
+        {
+            const TSExplicitList_CDestructibleProxy_4& list = stock::DestructibleProxies();
+            for (const CDestructibleProxy* p = list.m_terminator.m_next; !Tagged(p); p = p->m_link.m_next)
+                if (p->m_uniqueId == uniqueId)
+                    return true;
             return false;
         }
 
-        if (byId) {
-            bind::NameOf(nameId, mapObj ? "wmo" : "m2", name);
-        } else {
-            const uint32_t at = offsets[nameId];
-            std::snprintf(name, sizeof name, "%.*s", static_cast<int>(strnlen(names + at, namesSize - at)), names + at);
+        /// The world proxy of the destructible building: its sphere from the record's extents around the world's centre.
+        void MakeProxy(const SMMapObjDef& record, const char* name)
+        {
+            const CAaBox& ext = record.m_extents;
+            const double cx = kHalfWorld, cy = kHalfWorld, cz = 0.0f;
+            const double lo[3] = {cx - ext.t.z, cy - ext.t.x, cz + ext.b.y};
+            const double hi[3] = {cx - ext.b.z, cy - ext.b.x, cz + ext.t.y};
+
+            CDestructibleProxy proxy{};
+            proxy.m_sphere.c.x = static_cast<float>((lo[0] + hi[0]) * 0.5);
+            proxy.m_sphere.c.y = static_cast<float>((lo[1] + hi[1]) * 0.5);
+            proxy.m_sphere.c.z = static_cast<float>((lo[2] + hi[2]) * 0.5);
+            proxy.m_uniqueId = record.m_uniqueId;
+            const double dx = hi[0] - proxy.m_sphere.c.x;
+            const double dy = hi[1] - proxy.m_sphere.c.y;
+            const double dz = hi[2] - proxy.m_sphere.c.z;
+            const double distance = std::sqrt(dz * dz + dy * dy + dx * dx);
+            if (distance < static_cast<double>(kFlatRadius))
+            {
+                proxy.m_sphere.r = kFlatFallback;
+                stock::SysMsgPrintf(kStatusError, 2, "Destructible building WMO(%s) has invalid geobox", name);
+            }
+            else
+                proxy.m_sphere.r = static_cast<float>(distance);
+            stock::FindOrCreateDestructibleProxy(&proxy);
+        }
+
+        using List = TSList_CMapBaseObjLink_TSGetExplicitLink_CMapBaseObjLink;
+        using Link = TSLink_CMapBaseObjLink;
+
+        Link* LinkOf(List& list, CMapBaseObjLink* node)
+        {
+            return reinterpret_cast<Link*>(reinterpret_cast<uint8_t*>(node) + list.m_linkoffset);
+        }
+
+        /// A node put at a list's tail: taken out of any list it is in, then placed before the terminator.
+        void AppendLink(List& list, CMapBaseObjLink* node)
+        {
+            Link* link = LinkOf(list, node);
+            if (link->m_prevLink)
+            {
+                const uintptr_t next = reinterpret_cast<uintptr_t>(link->m_next);
+                Link* nextLink = Tagged(link->m_next) ? reinterpret_cast<Link*>(next & ~uintptr_t{1})
+                                                      : LinkOf(list, link->m_next);
+                if (nextLink)
+                    nextLink->m_prevLink = link->m_prevLink;
+                link->m_prevLink->m_next = link->m_next;
+            }
+            Link* last = list.m_terminator.m_prevLink;
+            link->m_prevLink = last;
+            link->m_next = last->m_next;
+            last->m_next = node;
+            list.m_terminator.m_prevLink = link;
+        }
+
+        /// A chunk's refs: the doodads' and the map objects' lists and counts.
+        struct ChunkRefs
+        {
+            const uint32_t* doodads = nullptr;
+            uint32_t doodadCount = 0;
+            const uint32_t* mapObjs = nullptr;
+            uint32_t mapObjCount = 0;
+        };
+
+        ChunkRefs RefsOf(const CMapChunk* self, const bind::SplitArea* split, const uint32_t* mcrfPtr, uint32_t doodadRefs,
+                         uint32_t mapObjRefs)
+        {
+            ChunkRefs refs;
+            if (!split)
+            {
+                if (mcrfPtr)
+                    refs = {mcrfPtr, doodadRefs, mcrfPtr + doodadRefs, mapObjRefs};
+                return refs;
+            }
+            const bind::SplitFile& obj0 = split->files[bind::kObj0];
+            const std::span<const uint8_t> bytes =
+                obj0.buffer ? std::span<const uint8_t>(static_cast<const uint8_t*>(obj0.buffer), obj0.size) : std::span<const uint8_t>();
+            bind::SplitChunkParts parts;
+            bind::ReadObj0Chunk(bytes, split->chunks->obj0[bind::ChunkIndex(self)], parts);
+            if (parts.doodadRefs)
+                refs.doodads = parts.doodadRefs, refs.doodadCount = parts.doodadRefCount;
+            if (parts.mapObjRefs)
+                refs.mapObjs = parts.mapObjRefs, refs.mapObjCount = parts.mapObjRefCount;
+            return refs;
+        }
+
+        /// Told once a process: a split tile's ref or name outside its tables.
+        std::atomic<bool> g_toldOutside{false};
+    }
+
+    bool SplitPlacement(const CMapArea* area, const bind::SplitArea* split, uint32_t ref, bool mapObj, char (&name)[bind::kNameSize])
+    {
+        const char* kind = mapObj ? "map object" : "doodad";
+        const int32_t count = mapObj ? area->m_mapObjDefCount : area->m_doodadDefCount;
+        const bool table = mapObj ? area->m_mapObjDef != nullptr : area->m_doodadDef != nullptr;
+        const bool record = table && count > 0 && ref < static_cast<uint32_t>(count);
+        uint32_t nameId = 0;
+        bool byFileDataId = false;
+        if (record)
+        {
+            nameId = mapObj ? area->m_mapObjDef[ref].m_nameId : area->m_doodadDef[ref].m_nameId;
+            byFileDataId = mapObj ? (area->m_mapObjDef[ref].m_flags & kMapObjByFileDataId) != 0
+                                  : (area->m_doodadDef[ref].m_flags & kDoodadByFileDataId) != 0;
+        }
+
+        bool named = record;
+        if (record && byFileDataId)
+            (void)bind::NameOf(nameId, mapObj ? "wmo" : "m2", name);
+        else if (record)
+        {
+            const uint32_t nameCount = !split ? 0 : mapObj ? split->wmoNameCount : split->m2NameCount;
+            const uint32_t namesSize = !split ? 0 : mapObj ? split->wmoNamesSize : split->m2NamesSize;
+            const char* names = mapObj ? area->m_wmoFileNames : area->m_m2FileNames;
+            const uint32_t* offsets = mapObj ? area->m_wmoFilenamesOffsets : area->m_modelFilenamesOffsets;
+            const uint32_t at = names && offsets && nameId < nameCount ? RefAt(offsets, nameId) : namesSize;
+            named = at < namesSize;
+            if (named)
+            {
+                const uint32_t room = namesSize - at < kNameChars ? namesSize - at : kNameChars;
+                const size_t length = strnlen(names + at, room);
+                std::memcpy(name, names + at, length);
+                name[length] = '\0';
+            }
+        }
+        if (!named)
+        {
+            if (!g_toldOutside.exchange(true))
+                wxl::Log::Warn("terrain: tile {},{}: {} {} {}: left out (told once)", area->m_index.x, area->m_index.y, kind, ref,
+                               record ? "names no entry of its tile's name table" : "is no placement of its tile");
+            return false;
         }
 
         bool firstMiss = false;
-
-        if (!bind::FileThere(name, firstMiss)) {
-            if (firstMiss) {
-                wxl::Log::Warn("terrain: {} is not in the archives: its placements are left out", name);
-            }
-
+        if (!bind::FileThere(name, firstMiss))
+        {
+            if (firstMiss)
+                wxl::Log::Warn("terrain: {} {}: not in the archives, its placements left out", kind, name);
             return false;
         }
-
         return true;
     }
 
-    // CMapChunk::CreateRefs, Wow.exe 0x007C6150 (thiscall).
-    void __fastcall CMapChunk_CreateRefs(CMapChunk* self, void* /* edx */, CMapArea * area, uint32_t * mcrfPtr, uint32_t doodadRefs, uint32_t mapObjRefs)
+    // CMapChunk::CreateRefs (thiscall: the chunk in ecx, the area, its MCRF, the doodad and map object ref counts on the stack).
+    void __fastcall CMapChunk_CreateRefs(CMapChunk* self, void* /*edx*/, CMapArea* area, uint32_t* mcrfPtr, uint32_t doodadRefs,
+                                         uint32_t mapObjRefs)
     {
-        C3Vector center = [&] { C3Vector wxl_t; C3Vector_ctor(&wxl_t, 17066.666f, 17066.666f, 0.0f); return wxl_t; }();
-        uint32_t* mapObjRefList = &mcrfPtr[doodadRefs];
-        uint32_t* doodadRefList = mcrfPtr;
         const bind::SplitArea* split = bind::SplitOfChunk(self);
-        char mapObjName[bind::kNameSize];
-        char doodadName[bind::kNameSize];
+        const ChunkRefs refs = RefsOf(self, split, mcrfPtr, doodadRefs, mapObjRefs);
+        C3Vector center;
+        center.x = kHalfWorld, center.y = kHalfWorld, center.z = 0.0f;
+        char splitName[bind::kNameSize];
 
-        // A split tile's refs: MCRW (map objects) and MCRD (doodads) of _obj0 MCNK i.
-        if (split) {
-            const bind::SplitFile& obj0 = split->files[bind::kObj0];
-            bind::SplitChunkParts parts;
-            bind::ReadObj0Chunk({static_cast<const uint8_t*>(obj0.buffer), obj0.buffer ? obj0.size : 0}, split->chunks->obj0[bind::ChunkIndex(self)], parts);
-            doodadRefList = const_cast<uint32_t*>(parts.doodadRefs);
-            doodadRefs = parts.doodadRefCount;
-            mapObjRefList = const_cast<uint32_t*>(parts.mapObjRefs);
-            mapObjRefs = parts.mapObjRefCount;
-        }
-
-        for (uint32_t i = 0; i < mapObjRefs; i++) {
-            if (split && !SplitPlacement(area, split, mapObjRefList[i], true, mapObjName)) {
+        // Map objects.
+        for (uint32_t i = 0; i < refs.mapObjCount; ++i)
+        {
+            const uint32_t r = RefAt(refs.mapObjs, i);
+            if (split && !SplitPlacement(area, split, r, true, splitName))
+                continue;
+            SMMapObjDef* record = &area->m_mapObjDef[r];
+            char* name = split ? splitName : area->m_wmoFileNames + area->m_wmoFilenamesOffsets[record->m_nameId];
+            if (record->m_flags & kDestructible)
+            {
+                if (record->m_uniqueId == kProxyBuilding && !stock::PlacedMapObjDef(kProxyBuilding) && !HasProxy(kProxyBuilding))
+                    MakeProxy(*record, name);
                 continue;
             }
-
-            SMMapObjDef* def = &area->m_mapObjDef[mapObjRefList[i]];
-
-            if (def->m_flags & 0x1) {
-                if (def->m_uniqueId != 0x5476ED || stock::TSHashTable_CMapObjDef_HASHKEY_NONE_Ptr(&(stock::CMap_mapObjDefHash), nullptr, 0x5476ED, stock::CMap_s_mapObjDefHashKey)) {
-                    continue;
-                }
-
-                CDestructibleProxy* node = TSList_CDestructibleProxy_TSGetExplicitLink_Head(&(stock::CMap_s_destructibleProxyList));
-
-                while (!TSList_CDestructibleProxy_TSGetExplicitLink_IsEnd(node) && node->m_uniqueId != def->m_uniqueId) {
-                    node = TSList_CDestructibleProxy_TSGetExplicitLink_RawNext(&(stock::CMap_s_destructibleProxyList), node);
-                }
-
-                if (!TSList_CDestructibleProxy_TSGetExplicitLink_IsEnd(node)) {
-                    continue;
-                }
-
-                CDestructibleProxy proxy;
-                // The box's corners kept unrounded, the centre stored, as Wow.exe evaluates them (native/X87.hpp).
-                const double bx = center.x - static_cast<double>(def->m_extents.t.z), by = center.y - static_cast<double>(def->m_extents.t.x);
-                const double bz = center.z + static_cast<double>(def->m_extents.b.y);
-                const double tx = center.x - static_cast<double>(def->m_extents.b.z), ty = center.y - static_cast<double>(def->m_extents.b.x);
-                const double tz = center.z + static_cast<double>(def->m_extents.t.y);
-                proxy.m_sphere.c.x = static_cast<float>((bx + tx) * 0.5f);
-                proxy.m_sphere.c.y = static_cast<float>((by + ty) * 0.5f);
-                proxy.m_sphere.c.z = static_cast<float>(0.5f * (bz + tz));
-                proxy.m_uniqueId = def->m_uniqueId;
-                const double dx = tx - proxy.m_sphere.c.x, dy = ty - proxy.m_sphere.c.y, dz = tz - proxy.m_sphere.c.z;
-                const double radius = std::sqrt(dz * dz + dy * dy + dx * dx);
-                proxy.m_sphere.r = static_cast<float>(radius);
-
-                if (radius < 0.001f) {
-                    proxy.m_sphere.r = 50.0f;
-                    stock::SysMsgPrintf(STATUS_ERROR, 2, "Destructible building WMO(%s) has invalid geobox", (split ? mapObjName : &area->m_wmoFileNames[area->m_wmoFilenamesOffsets[def->m_nameId]]));
-                }
-
-                stock::World_FindOrCreateDestructibleProxy(&proxy);
-            } else {
-                CMapObjDef* mapObjDef = stock::CMap_CreateMapObjDef((split ? mapObjName : &area->m_wmoFileNames[area->m_wmoFilenamesOffsets[def->m_nameId]]), def, &center, true);
-                CMapBaseObjLink* link = stock::CMap_AllocBaseObjLink(mapObjDef);
-                link->m_ref = self;
-                stock::TSList_CMapBaseObjLink_TSGetExplicitLink_CMapBaseObjLink_LinkToTail(&(self->m_mapObjDefLinkList), nullptr, link);
-            }
+            CMapObjDef* def = stock::CreateMapObjDef(name, record, &center, true);
+            CMapBaseObjLink* link = def ? stock::AllocBaseObjLink(def) : nullptr;
+            if (!link)
+                continue;
+            link->m_ref = self;
+            stock::LinkToTail(&self->m_mapObjDefLinkList, nullptr, link);
         }
 
-        // A split tile's doodads the client could not draw yet wait (FarCreate): made later, in this order.
-        FarPlan plan(self, area, split, doodadRefList, doodadRefs);
-
-        for (uint32_t i = 0; i < doodadRefs; i++) {
-            if (plan.Waits(i)) {
+        // Doodads, some of a split tile's left waiting by the far plan.
+        FarPlan plan(self, area, split, refs.doodads, refs.doodadCount);
+        for (uint32_t i = 0; i < refs.doodadCount; ++i)
+        {
+            if (plan.Waits(i))
                 continue;
-            }
-
-            if (split && !SplitPlacement(area, split, doodadRefList[i], false, doodadName)) {
+            const uint32_t r = RefAt(refs.doodads, i);
+            if (split && !SplitPlacement(area, split, r, false, splitName))
+            {
                 plan.Made(i, nullptr, nullptr);
                 continue;
             }
-
-            SMDoodadDef* def = &area->m_doodadDef[doodadRefList[i]];
-            CMapDoodadDef* doodadDef = stock::CMap_CreateDoodadDef((split ? doodadName : &area->m_m2FileNames[area->m_modelFilenamesOffsets[def->m_nameId]]), def, &center);
-            CMapBaseObjLink* link = stock::CMap_AllocBaseObjLink(doodadDef);
-            link->m_ref = self;
-            TSList_CMapBaseObjLink_TSGetExplicitLink_LinkToTail(&(self->m_doodadDefLinkList), link);
-            doodadDef->m_diffuseLightScale = 1.0f;
-            doodadDef->m_flags = static_cast<MapObjFlag>(doodadDef->m_flags | MAPOBJ_FLAG_EXTERIOR);
-
-            if (doodadDef->m_flags & MAPOBJ_FLAG_PREPARED) {
-                stock::CMapDoodadDef_ExtendBounds(doodadDef, self);
+            SMDoodadDef* record = &area->m_doodadDef[r];
+            const char* name = split ? splitName : area->m_m2FileNames + area->m_modelFilenamesOffsets[record->m_nameId];
+            CMapDoodadDef* def = stock::CreateDoodadDef(name, record, &center);
+            CMapBaseObjLink* link = def ? stock::AllocBaseObjLink(def) : nullptr;
+            if (!link)
+            {
+                plan.Made(i, nullptr, nullptr);
+                continue;
             }
-
-            plan.Made(i, link, doodadDef);
+            link->m_ref = self;
+            AppendLink(self->m_doodadDefLinkList, link);
+            def->m_diffuseLightScale = 1.0f;
+            def->m_flags = static_cast<MapObjFlag>(def->m_flags | MAPOBJ_FLAG_EXTERIOR);
+            if (def->m_flags & MAPOBJ_FLAG_PREPARED)
+                stock::ExtendBounds(def, self);
+            plan.Made(i, link, def);
         }
-
         plan.Finish();
     }
 }

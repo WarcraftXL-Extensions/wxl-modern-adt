@@ -205,6 +205,8 @@ namespace
     }
 }
 
+#include "CleanroomRefsTest.inl"
+
 int main(int argc, char** argv)
 {
     const char* exe = stock::ExePath(argc, argv);
@@ -231,5 +233,7 @@ int main(int argc, char** argv)
         SplitAgainstOneFile();
     }
     native::g_far.create = false;
+    std::printf("-- CreateRefs call by call\n");
+    CleanroomRefs();
     return test::Result();
 }

@@ -154,6 +154,8 @@ namespace
     }
 }
 
+#include "CleanroomWdlTest.inl"
+
 int main(int argc, char** argv)
 {
     const char* exe = stock::ExePath(argc, argv);
@@ -184,5 +186,6 @@ int main(int argc, char** argv)
     EveryTile();
     NewerLayout();
     Damaged();
+    CleanroomWdl();
     return test::Result();
 }
