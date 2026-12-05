@@ -21,10 +21,12 @@
 #include "wxl/offsets/World.hpp"
 #include "wxl/offsets/free/S.hpp"
 
-#include <atomic>
 #include <cmath>
 #include <cstring>
+#include <mutex>
+#include <set>
 #include <span>
+#include <tuple>
 
 namespace wxl_modern_adt::native
 {
@@ -177,8 +179,15 @@ namespace wxl_modern_adt::native
             return refs;
         }
 
-        /// Told once a process: a split tile's ref or name outside its tables.
-        std::atomic<bool> g_toldOutside{false};
+        /// The split tiles' refs or names outside their tables already told: once each (tile, kind, ref).
+        std::mutex g_toldMutex;
+        std::set<std::tuple<int32_t, int32_t, bool, uint32_t>> g_toldOutside;
+
+        bool FirstTold(const CMapArea* area, bool mapObj, uint32_t ref)
+        {
+            const std::lock_guard lock(g_toldMutex);
+            return g_toldOutside.emplace(area->m_index.x, area->m_index.y, mapObj, ref).second;
+        }
     }
 
     bool SplitPlacement(const CMapArea* area, const bind::SplitArea* split, uint32_t ref, bool mapObj, char (&name)[bind::kNameSize])
@@ -217,8 +226,8 @@ namespace wxl_modern_adt::native
         }
         if (!named)
         {
-            if (!g_toldOutside.exchange(true))
-                wxl::Log::Warn("terrain: tile {},{}: {} {} {}: left out (told once)", area->m_index.x, area->m_index.y, kind, ref,
+            if (FirstTold(area, mapObj, ref))
+                wxl::Log::Warn("terrain: tile {},{}: {} {} {}: left out", area->m_index.x, area->m_index.y, kind, ref,
                                record ? "names no entry of its tile's name table" : "is no placement of its tile");
             return false;
         }
