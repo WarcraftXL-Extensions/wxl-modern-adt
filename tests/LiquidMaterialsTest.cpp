@@ -16,11 +16,14 @@
 #include "wxl/offsets/DayNight.hpp"
 #include "wxl/offsets/Particulate.hpp"
 #include "wxl/offsets/TSGrowableArray.hpp"
+#include "wxl/offsets/free/H.hpp"
 #include "wxl/offsets/free/S.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <iterator>
 #include <string>
 #include <vector>
 

@@ -2,12 +2,8 @@
 // The liquid material and settings banks, native and Wow.exe's own (cdecl, by their addresses), on what the other
 // checks leave out: the database interface each row read passes in ECX (stand-in interfaces that note ECX and the
 // id taken from the stack), a signalling NaN in a row's floats, and the animation frames trimmed through the settings
-// fill (thirty frames loaded, sixteen files there). Included by LiquidMaterialsTest.cpp, after its helpers.
-
-#include "wxl/offsets/free/H.hpp"
-
-#include <algorithm>
-#include <iterator>
+// fill (thirty frames loaded, sixteen files there). Included by LiquidMaterialsTest.cpp, after its helpers; its headers
+// come from there, before the client's names are brought in.
 
 namespace
 {

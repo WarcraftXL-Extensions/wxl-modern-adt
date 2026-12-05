@@ -2,14 +2,19 @@
 // The native ground query beside Wow.exe's own: the same on whole chunks, bounded by the layers a chunk holds.
 
 #include "Check.hpp"
+#include "GroundFixture.hpp"
 #include "HoleFixture.hpp"
 #include "StockImage.hpp"
+#include "bind/GroundEffects.hpp"
 #include "native/Natives.hpp"
 
 #include "wxl/offsets/CMap.hpp"
 #include "wxl/offsets/WowClientDB.hpp"
+#include "wxl/offsets/free/G.hpp"
 
+#include <cmath>
 #include <cstring>
+#include <limits>
 
 namespace
 {

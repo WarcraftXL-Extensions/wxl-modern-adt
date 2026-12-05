@@ -13,6 +13,7 @@
 #include "wxl/offsets/free/G.hpp"
 #include "wxl/offsets/free/S.hpp"
 
+#include <cfloat>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>

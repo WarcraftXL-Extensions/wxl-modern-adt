@@ -4,9 +4,7 @@
 // another, the blocks taken in order), alone and beside the tile's MH2O instances; a chunk whose list already holds
 // two liquids (the first one only freed). Then what the native function does on its own: a chunk entry past the
 // tile's MH2O data leaves the chunk's deep and fishable bits as they were. Included by LiquidsTest.cpp, after its
-// helpers.
-
-#include <cfloat>
+// helpers; its headers come from there, before the client's names are brought in.
 
 namespace
 {

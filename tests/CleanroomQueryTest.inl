@@ -3,15 +3,8 @@
 // client's record lookup left as it is (not stood in for) over a ground effect table filled in place (its ids' range
 // and rows by id), the loaded area stood in for and its arguments kept: each cell, effects without a row, the table
 // part the lookup is given in ecx, and NaN positions. Then what the native does differently, on its own: a split tile
-// of eight layers, its layers past four by MPTX's bits. Included by GroundQueryTest.cpp, after its helpers.
-
-#include "GroundFixture.hpp"
-#include "bind/GroundEffects.hpp"
-
-#include "wxl/offsets/free/G.hpp"
-
-#include <cmath>
-#include <limits>
+// of eight layers, its layers past four by MPTX's bits. Included by GroundQueryTest.cpp, after its helpers; its
+// headers come from there, before the client's names are brought in.
 
 namespace
 {
