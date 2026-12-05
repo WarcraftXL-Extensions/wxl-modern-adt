@@ -6,6 +6,7 @@
 // default-pool objects are released.
 
 #include "Check.hpp"
+#include "draw/ProgramLibrary.hpp"
 #include "fog/FogWallDevice.hpp"
 #include "fog/FogWallShape.hpp"
 
@@ -89,6 +90,17 @@ namespace
 
 int main()
 {
+    // The programs compiled as the module compiles them at start (no cache on disk, no progress window); the fog wall's
+    // device code draws with nothing else.
+    wxl_modern_adt::draw::programs::Options options;
+    options.cache = false;
+    options.progress = false;
+    wxl_modern_adt::draw::programs::Keep(wxl_modern_adt::draw::programs::Build(options));
+    if (!wxl_modern_adt::draw::programs::Ready(wxl_modern_adt::draw::programs::Feature::FogWall)) {
+        std::printf("skip: the fog wall's programs did not compile (no d3dcompiler_47.dll)\n");
+        return 77;
+    }
+
     IDirect3D9* d3d = Direct3DCreate9(D3D_SDK_VERSION);
     if (!d3d) {
         std::printf("skip: no Direct3D 9\n");

@@ -9,6 +9,7 @@
 #include "Check.hpp"
 #include "FogRecords.hpp"
 #include "draw/ClientTexture.hpp"
+#include "draw/ProgramLibrary.hpp"
 #include "fog/VolumeFogData.hpp"
 #include "fog/VolumeFogDevice.hpp"
 #include "water/WaterDevice.hpp"
@@ -63,6 +64,17 @@ int main()
     Check(draw::NeedsCreation(gxTex) && draw::D3dTexture(gxTex) == nullptr,
           "a device texture released before a Reset (+0x5B set, +0x38 the device's default CGxTex): no Direct3D texture");
     Check(draw::D3dTexture(nullptr) == nullptr, "no device texture: nothing");
+
+    // The programs compiled as the module compiles them at start (no cache on disk, no progress window); the volumetric fog's
+    // device code draws with nothing else.
+    wxl_modern_adt::draw::programs::Options options;
+    options.cache = false;
+    options.progress = false;
+    wxl_modern_adt::draw::programs::Keep(wxl_modern_adt::draw::programs::Build(options));
+    if (!wxl_modern_adt::draw::programs::Ready(wxl_modern_adt::draw::programs::Feature::VolumeFog)) {
+        std::printf("skip: the volumetric fog's programs did not compile (no d3dcompiler_47.dll)\n");
+        return 77;
+    }
 
     IDirect3D9* d3d = Direct3DCreate9(D3D_SDK_VERSION);
     if (!d3d) {

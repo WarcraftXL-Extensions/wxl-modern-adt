@@ -251,6 +251,25 @@ wxl_add_unit_test(wxl-modern-adt-water-device SOURCES WaterDeviceTest.cpp ${PROJ
                   ${PROJECT_SOURCE_DIR}/src/water/Bc5Blp.cpp INCLUDE ${PROJECT_SOURCE_DIR}/src LINK d3d9 user32)
 set_tests_properties(wxl-modern-adt-water-device PROPERTIES SKIP_RETURN_CODE 77 ENVIRONMENT "WXL_BC5_BLP=${WXL_BC5_BLP}")
 
+# The fog passes' own Direct3D 9 calls on a real hardware device, their programs compiled as the module compiles them at
+# start (skipped, code 77, without a device or without d3dcompiler_47.dll): the height fog and a fog volume, the fog wall,
+# the volumetric fog, and a device Reset with the extension's default-pool objects alive then released.
+set(WXL_MODERN_ADT_PROGRAM_LIBRARY "${PROJECT_SOURCE_DIR}/src/draw/ProgramBuild.cpp" "${PROJECT_SOURCE_DIR}/src/draw/ProgramCache.cpp"
+    "${PROJECT_SOURCE_DIR}/src/draw/ProgramCode.cpp" "${PROJECT_SOURCE_DIR}/src/draw/ProgramFamilies.cpp" "${PROJECT_SOURCE_DIR}/src/draw/ProgramLibrary.cpp")
+wxl_add_unit_test(wxl-modern-adt-fog-device SOURCES FogDeviceTest.cpp ${PROJECT_SOURCE_DIR}/src/fog/FogDevice.cpp ${WXL_MODERN_ADT_PROGRAM_LIBRARY}
+                  INCLUDE ${PROJECT_SOURCE_DIR}/src LINK WarcraftXL::sdk d3d9 user32)
+wxl_add_unit_test(wxl-modern-adt-fog-wall-device SOURCES FogWallDeviceTest.cpp ${PROJECT_SOURCE_DIR}/src/fog/FogWallDevice.cpp
+                  ${PROJECT_SOURCE_DIR}/src/fog/FogWallShape.cpp ${WXL_MODERN_ADT_PROGRAM_LIBRARY} INCLUDE ${PROJECT_SOURCE_DIR}/src LINK WarcraftXL::sdk d3d9 user32)
+wxl_add_unit_test(wxl-modern-adt-volume-fog-device SOURCES VolumeFogDeviceTest.cpp ${PROJECT_SOURCE_DIR}/src/fog/VolumeFogDevice.cpp
+                  ${PROJECT_SOURCE_DIR}/src/fog/VolumeFogData.cpp ${WXL_MODERN_ADT_PROGRAM_LIBRARY} INCLUDE ${PROJECT_SOURCE_DIR}/src LINK WarcraftXL::sdk d3d9 user32)
+wxl_add_unit_test(wxl-modern-adt-device-reset SOURCES DeviceResetTest.cpp ${PROJECT_SOURCE_DIR}/src/fog/VolumeFogDevice.cpp
+                  ${PROJECT_SOURCE_DIR}/src/fog/VolumeFogData.cpp ${PROJECT_SOURCE_DIR}/src/water/WaterDevice.cpp ${PROJECT_SOURCE_DIR}/src/water/Bc5Blp.cpp
+                  ${WXL_MODERN_ADT_PROGRAM_LIBRARY} INCLUDE ${PROJECT_SOURCE_DIR}/src LINK WarcraftXL::sdk d3d9 user32)
+foreach(test wxl-modern-adt-fog-device wxl-modern-adt-fog-wall-device wxl-modern-adt-volume-fog-device wxl-modern-adt-device-reset)
+    wxl_modern_adt_embed_programs(${test})
+    set_tests_properties(${test} PROPERTIES SKIP_RETURN_CODE 77)
+endforeach()
+
 # A character's water effects: the retail rows read through the typed tables of wxl.db2 and the client's record they
 # become, on made-up rows.
 wxl_add_unit_test(wxl-modern-adt-water-effects SOURCES WaterEffectsTest.cpp ${PROJECT_SOURCE_DIR}/src/effects/Sprays.cpp

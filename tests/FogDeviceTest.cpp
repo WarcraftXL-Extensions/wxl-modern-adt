@@ -6,6 +6,7 @@
 
 #include "Check.hpp"
 #include "FogRecords.hpp"
+#include "draw/ProgramLibrary.hpp"
 #include "fog/FogDevice.hpp"
 #include "fog/RetailFogPixel.hpp"
 
@@ -82,6 +83,17 @@ namespace
 
 int main()
 {
+    // The programs compiled as the module compiles them at start (no cache on disk, no progress window); the fog's
+    // device code draws with nothing else.
+    wxl_modern_adt::draw::programs::Options options;
+    options.cache = false;
+    options.progress = false;
+    wxl_modern_adt::draw::programs::Keep(wxl_modern_adt::draw::programs::Build(options));
+    if (!wxl_modern_adt::draw::programs::Ready(wxl_modern_adt::draw::programs::Feature::RetailFog)) {
+        std::printf("skip: the fog's programs did not compile (no d3dcompiler_47.dll)\n");
+        return 77;
+    }
+
     IDirect3D9* d3d = Direct3DCreate9(D3D_SDK_VERSION);
     if (!d3d) {
         std::printf("skip: no Direct3D 9\n");
@@ -154,7 +166,9 @@ int main()
     const float u = (kW / 2 + 0.5f) / kW, v = (kH / 2 + 0.5f) / kH;
     const float rel[3] = {(u * 2 - 1) * z, (1 - v * 2) * z, z};
     const float t = Evaluate(record, rel).t;
-    Check(ReadPixel(dev, kW / 2, kH / 2, rgb) && std::fabs(rgb[0] - (1.0f - t)) < 0.02f && rgb[1] < 0.02f,
+    const bool read = ReadPixel(dev, kW / 2, kH / 2, rgb);
+    std::printf("     height fog: pixel (%.3f %.3f %.3f), expected (%.3f 0.000 0.000)\n", rgb[0], rgb[1], rgb[2], 1.0f - t);
+    Check(read && std::fabs(rgb[0] - (1.0f - t)) < 0.02f && rgb[1] < 0.02f,
           "the pixel is the fog colour times 1 - T over a black scene");
 
     // A fog volume seen from above: the camera looks down (world -z is the view's z), a quad 100 yards below it and the scene 100

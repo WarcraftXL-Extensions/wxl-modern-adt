@@ -7,6 +7,7 @@
 
 #include "Check.hpp"
 #include "FogRecords.hpp"
+#include "draw/ProgramLibrary.hpp"
 #include "fog/VolumeFogData.hpp"
 #include "fog/VolumeFogDevice.hpp"
 
@@ -105,6 +106,17 @@ namespace
 
 int main()
 {
+    // The programs compiled as the module compiles them at start (no cache on disk, no progress window); the volumetric fog's
+    // device code draws with nothing else.
+    wxl_modern_adt::draw::programs::Options options;
+    options.cache = false;
+    options.progress = false;
+    wxl_modern_adt::draw::programs::Keep(wxl_modern_adt::draw::programs::Build(options));
+    if (!wxl_modern_adt::draw::programs::Ready(wxl_modern_adt::draw::programs::Feature::VolumeFog)) {
+        std::printf("skip: the volumetric fog's programs did not compile (no d3dcompiler_47.dll)\n");
+        return 77;
+    }
+
     IDirect3D9* d3d = Direct3DCreate9(D3D_SDK_VERSION);
     if (!d3d) {
         std::printf("skip: no Direct3D 9\n");
