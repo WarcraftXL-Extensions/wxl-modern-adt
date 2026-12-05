@@ -7,6 +7,7 @@
 #include "StockImage.hpp"
 #include "bind/FileNames.hpp"
 #include "client/Types.hpp"
+#include "native/Originals.hpp"
 
 #include "wxl/offsets/AsyncFile.hpp"
 #include "wxl/offsets/CMap.hpp"
@@ -134,8 +135,21 @@ namespace fake
             Finish(object);
     }
 
+    /// The area callback stood in at the client's entry (Install).
+    inline const void* g_areaCallback = nullptr;
+
+    /// The client's own area callback behind its stand-in, for the native wrap (native/Originals.hpp): the stock kit
+    /// gives no trampoline, so the entry is unstubbed for the call and stood in for again after.
+    inline void __cdecl ClientAreaCallback(void* area)
+    {
+        wxl::stock::Unstub(off::CMapArea::AsyncCallback);
+        reinterpret_cast<void(__cdecl*)(void*)>(off::CMapArea::AsyncCallback)(area);
+        wxl::stock::Stub(off::CMapArea::AsyncCallback, g_areaCallback);
+    }
+
     /// Stands the fakes in for the client's own (Wow.exe laid out by the stock kit); `callback` takes the
-    /// area callback's calls (the native one: the game reaches it through the hook).
+    /// area callback's calls (the native one: the game reaches it through the hook), the client's own reached
+    /// behind it by the wrap.
     inline void Install(const void* callback)
     {
         using wxl::stock::Stub;
@@ -151,6 +165,8 @@ namespace fake
         Stub(off::AsyncFileReadDestroyObject, reinterpret_cast<const void*>(&DestroyObject));
         Stub(off::AsyncFile::Cancel, reinterpret_cast<const void*>(&Cancel));
         Stub(off::CMapArea::AsyncCallback, callback);
+        g_areaCallback = callback;
+        wxl_modern_adt::native::g_original.areaCallback = &ClientAreaCallback;
         // Names by FileDataID from the listfile among the fake files.
         wxl_modern_adt::bind::UseNames(fake_names::Table(g_files));
     }

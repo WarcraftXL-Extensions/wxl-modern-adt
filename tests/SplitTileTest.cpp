@@ -107,8 +107,8 @@ namespace
         const bind::SplitArea* split = bind::FindSplit(named);
         Check(split && split->chunks && !named->m_asyncObject && !named->m_file && fake::g_objects == 0,
               "split by name: three reads, processed once all are in, no read left");
-        Check(g_textures[named] == referenceTextures && TextureFiles(named, &native::CMapArea_LoadTerrainTexture) == referenceFiles,
-              "split by name: the same textures (MTEX of _tex0) and flags (MTXP at its 16-byte stride)");
+        Check(g_textures[named] == referenceTextures && TextureFiles(named, StockTerrainTexture()) == referenceFiles,
+              "split by name: the same textures (MTEX of _tex0) and flags (MTXP laid in MTXF's layout, read by Wow.exe)");
         Check(named->m_doodadDefCount == reference->m_doodadDefCount && named->m_mapObjDefCount == reference->m_mapObjDefCount &&
                   std::memcmp(named->m_doodadDef, reference->m_doodadDef, 3 * sizeof(SMDoodadDef)) == 0 &&
                   std::memcmp(named->m_mapObjDef, reference->m_mapObjDef, 2 * sizeof(SMMapObjDef)) == 0,
@@ -130,7 +130,7 @@ namespace
         CMapArea* byIds = LoadNative(30, 40);
         Check(bind::FindSplit(byIds) && byIds->m_fileSize == static_cast<int32_t>(byId.root.size()),
               "split by FileDataID: root, _tex0 and _obj0 opened by MAID's names from the FileDataID tables");
-        Check(g_textures[byIds] == referenceTextures && TextureFiles(byIds, &native::CMapArea_LoadTerrainTexture) == referenceFiles,
+        Check(g_textures[byIds] == referenceTextures && TextureFiles(byIds, StockTerrainTexture()) == referenceFiles,
               "split by FileDataID: MDID named by the FileDataID tables, the same textures and flags");
         g_maskIds = true;
         const std::vector<ChunkView> idChunks = AllChunks(byIds, &native::CMapChunk_ProcessIffChunks, &native::CMapChunk_CreateRefs);
@@ -170,7 +170,7 @@ namespace
             same = same && (inA ? pb[i] - bb == pa[i] - ba : pa[i] == pb[i]);
         }
         Check(same && g_textures[through] == referenceTextures, "one-file tile, native Load, callback and ProcessIffChunks: Wow.exe's own area");
-        Check(TextureFiles(through, &native::CMapArea_LoadTerrainTexture) == referenceFiles, "one-file tile, native LoadTerrainTexture: Wow.exe's flags (MTXF)");
+        Check(TextureFiles(through, StockTerrainTexture()) == referenceFiles, "one-file tile through the native load: Wow.exe's flags (MTXF)");
         const int throughDiff = FirstDifference(referenceChunks, AllChunks(through, &native::CMapChunk_ProcessIffChunks, &native::CMapChunk_CreateRefs));
         Check(throughDiff < 0 && std::memcmp(through->m_fileBuffer, reference->m_fileBuffer, reference->m_fileSize) == 0,
               "one-file tile, native chunk ProcessIffChunks and CreateRefs: Wow.exe's chunks, the same size rewrites");

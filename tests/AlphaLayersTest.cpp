@@ -135,9 +135,9 @@ namespace
             CMapRenderChunk one = RenderOf(&g_one.chunks[i]), split = RenderOf(&g_split.chunks[i]);
             for (uint32_t k = 1; k < one.m_layersCount; ++k)
             {
-                const std::vector<uint32_t> native = Built([&] { native::CMapRenderChunk_CreateChunkLayerTex(&one, nullptr, &one.m_layers[k]); });
+                const std::vector<uint32_t> native = Built([&] { StockLayer(off::CMapRenderChunk::CreateChunkLayerTex)(&one, nullptr, &one.m_layers[k]); });
                 layerStock = layerStock && Built([&] { StockLayer(off::CMapRenderChunk::CreateChunkLayerTex)(&one, nullptr, &one.m_layers[k]); }) == native;
-                layerSplit = layerSplit && Built([&] { native::CMapRenderChunk_CreateChunkLayerTex(&split, nullptr, &split.m_layers[k]); }) == native;
+                layerSplit = layerSplit && Built([&] { StockLayer(off::CMapRenderChunk::CreateChunkLayerTex)(&split, nullptr, &split.m_layers[k]); }) == native;
             }
             for (int16_t mip : {0, 0x8})
             {
@@ -163,7 +163,7 @@ namespace
             {
                 native::CMapRenderChunk_AllocShaderTexture(&render, nullptr);
                 native::CMapRenderChunk_AllocShadowTexture(&render, nullptr);
-                native::CMapRenderChunk_AllocLayerTexture(&render, nullptr, &render.m_layers[1]);
+                StockLayer(off::CMapRenderChunk::AllocLayerTexture)(&render, nullptr, &render.m_layers[1]);
             }
             else
             {
@@ -203,10 +203,10 @@ namespace
             {
                 C3Vector pos{17066.666f - 533.333f * (x + 0.5f) / 160.0f, 17066.666f - 533.333f * (y + 0.5f) / 160.0f, 0.0f};
                 g_loaded = g_one.area;
-                const bool native = native::CMap_QueryShadow(&pos);
+                const bool native = reinterpret_cast<bool(__cdecl*)(C3Vector*)>(off::CMap::QueryShadow)(&pos);
                 same = same && reinterpret_cast<bool(__cdecl*)(C3Vector*)>(off::CMap::QueryShadow)(&pos) == native;
                 g_loaded = g_split.area;
-                split = split && native::CMap_QueryShadow(&pos) == native;
+                split = split && reinterpret_cast<bool(__cdecl*)(C3Vector*)>(off::CMap::QueryShadow)(&pos) == native;
                 lit += native;
             }
         Check(same && split && lit > 0 && lit < 160 * 160, "shadow query over a tile: Wow.exe's own answers, and the same from _tex0's MCSH");
@@ -272,11 +272,12 @@ namespace
         StubTextures();
         g_asked.clear();
         CMapRenderChunk render = RenderOf(&bare);
+        render.m_shadowTexture = reinterpret_cast<CTexture*>(0x10);
         native::CMapRenderChunk_AllocShadowTexture(&render, nullptr);
         const bool none = g_asked.empty() && !render.m_shadowTexture;
         CMapRenderChunk shadowed = RenderOf(&g_split.chunks[3]);
         native::CMapRenderChunk_AllocShadowTexture(&shadowed, nullptr);
-        Check(none && !g_asked.empty(), "AllocShadowTexture: no shadow texture for it (one for the chunk holding its MCSH)");
+        Check(none && !g_asked.empty(), "AllocShadowTexture: no shadow texture for it, the one before closed (one for the chunk holding its MCSH)");
 
         static uint8_t zeros[512] = {};
         CMapChunk zeroed = bare;
@@ -290,6 +291,7 @@ namespace
                                Built([&] { Stock(off::CMapRenderChunk::CreateShadowTex)(&unshadowed, nullptr); });
         }
         Check(same, "CreateShadowTex without a shadow map: Wow.exe's texels of an unshadowed one, nothing read through null");
+        Check(!bare.m_shadowMap && (bare.m_header->m_flags & 0x1), "CreateShadowTex without a shadow map: the chunk left as it was");
 
         // The same chunk in one file, its flag cleared, through Wow.exe's own builders.
         SMChunk clearHeader = *g_one.chunks[3].m_header;
@@ -301,9 +303,20 @@ namespace
         bool layers = Built([&] { native::CMapRenderChunk_CreateShaderTexture(&render, nullptr); }) ==
                       Built([&] { Stock(off::CMapRenderChunk::CreateShaderTexture)(&stockRender, nullptr); });
         for (uint32_t k = 1; k < render.m_layersCount; ++k)
-            layers = layers && Built([&] { native::CMapRenderChunk_CreateChunkLayerTex(&render, nullptr, &render.m_layers[k]); }) ==
+            layers = layers && Built([&] { StockLayer(off::CMapRenderChunk::CreateChunkLayerTex)(&render, nullptr, &render.m_layers[k]); }) ==
                                    Built([&] { StockLayer(off::CMapRenderChunk::CreateChunkLayerTex)(&stockRender, nullptr, &stockRender.m_layers[k]); });
         Check(layers && render.m_layersCount > 1, "the alpha and layer textures without it: Wow.exe's own for the chunk unshadowed");
+
+        // Unflagged, its map kept (Wow.exe's own would expand a null map): the texels of an unshadowed one, the chunk put back.
+        bool unflagged = true;
+        for (int16_t mip : {0, 0x8})
+        {
+            stockRender.m_renderFlags = unshadowed.m_renderFlags = mip;
+            unflagged = unflagged && Built([&] { native::CMapRenderChunk_CreateShadowTex(&stockRender, nullptr); }) ==
+                                         Built([&] { Stock(off::CMapRenderChunk::CreateShadowTex)(&unshadowed, nullptr); });
+        }
+        Check(unflagged && !(clearHeader.m_flags & 0x1) && clear.m_shadowMap == g_one.chunks[3].m_shadowMap,
+              "CreateShadowTex, a chunk not flagged as shadowed: the texels of an unshadowed one, its header and map put back");
     }
 
     void Run()

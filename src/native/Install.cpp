@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The client's terrain functions replaced whole by the native ones, group by group (low_level).
+// The client's terrain functions replaced whole by the native ones or wrapped by them, group by group (low_level).
 
 #include "native/Install.hpp"
 #include "bind/MinimapNames.hpp"
@@ -16,6 +16,7 @@
 #include "native/FarHorizon.hpp"
 #include "native/MapObjDefs.hpp"
 #include "native/Natives.hpp"
+#include "native/Originals.hpp"
 #include "native/SplitReads.hpp"
 #include "water/RetailWater.hpp"
 #include "fog/RetailFog.hpp"
@@ -156,27 +157,22 @@ namespace wxl_modern_adt
             g_purgeChunk(chunk, edx);
         }
 
-        // Each replacement is the whole function: the hooks' next links are never called.
-        wxl::Hook<decltype(&native::CMap_LoadWdt)> g_loadWdt;
-        wxl::Hook<decltype(&native::CMapLowDetail_Load)> g_loadWdl;
+        // Each wrap calls the client's own function through its hook's trampoline (native/Originals.hpp).
         wxl::Hook<decltype(&native::CTextureBlob_Load)> g_blobLoad;
         wxl::Hook<decltype(&native::CMapArea_Load)> g_areaLoad;
         wxl::Hook<decltype(&native::CMapArea_AsyncCallback)> g_areaCallback;
         wxl::Hook<decltype(&native::CMapArea_ProcessIffChunks)> g_areaChunks;
-        wxl::Hook<decltype(&native::CMapArea_LoadTerrainTexture)> g_terrainTexture;
         wxl::Hook<decltype(&native::CMapChunk_ProcessIffChunks)> g_chunkChunks;
-        wxl::Hook<decltype(&native::CMapChunk_CreateRefs)> g_createRefs;
         wxl::Hook<decltype(&native::CMap_CreateMapObjDef)> g_createMapObjDef;
+
+        // Each replacement is the whole function: the hooks' next links are never called.
+        wxl::Hook<decltype(&native::CMap_LoadWdt)> g_loadWdt;
+        wxl::Hook<decltype(&native::CMapLowDetail_Load)> g_loadWdl;
+        wxl::Hook<decltype(&native::CMapChunk_CreateRefs)> g_createRefs;
         wxl::Hook<decltype(&native::CMapRenderChunk_CreateLayers)> g_createLayers;
         wxl::Hook<decltype(&native::CMapRenderChunk_CreateShaderTexture)> g_createShaderTexture;
         wxl::Hook<decltype(&native::CMapChunk_CanMergeChunkLayers_entry)> g_canMergeLayers;
         wxl::Hook<decltype(&native::CMapChunk_LoadDetailDoodadModels)> g_detailModels;
-        wxl::Hook<decltype(&native::CMap_QueryShadow)> g_queryShadow;
-        wxl::Hook<decltype(&native::CMapRenderChunk_CreateChunkLayerTex)> g_chunkLayerTex;
-        wxl::Hook<decltype(&native::CMapRenderChunk_CreateShadowTex)> g_shadowTex;
-        wxl::Hook<decltype(&native::CMapRenderChunk_AllocLayerTexture)> g_allocLayerTexture;
-        wxl::Hook<decltype(&native::CMapRenderChunk_AllocShadowTexture)> g_allocShadowTexture;
-        wxl::Hook<decltype(&native::CMapRenderChunk_AllocShaderTexture)> g_allocShaderTexture;
         wxl::Hook<decltype(&native::CMapChunk_CreateIndices)> g_createIndices;
         wxl::Hook<decltype(&native::CMapChunk_Intersect_007D8730)> g_intersectRay;
         wxl::Hook<decltype(&native::CMapChunk_Intersect_007D8840)> g_intersectBox;
@@ -190,7 +186,6 @@ namespace wxl_modern_adt
         wxl::Hook<decltype(&native::CMapChunk_CreateLiquids)> g_createLiquids;
         wxl::Hook<decltype(&native::Liquid_CMaterialBank_GetMaterial)> g_getMaterial;
         wxl::Hook<decltype(&native::Liquid_CSettingsBank_UpdateRecord)> g_updateRecord;
-        wxl::Hook<decltype(&native::CWorldScene_UpdateViewerLiquid)> g_viewerLiquid;
         wxl::Hook<decltype(&native::CMapRenderChunk_RenderSinglePassVertexPixelShader)> g_singleVertex;
         wxl::Hook<decltype(&native::CMapRenderChunk_RenderSinglePassPixelShader)> g_singlePixel;
         wxl::Hook<decltype(&native::CMapRenderChunk_RenderMultiPassPixelShader)> g_multiPixel;
@@ -199,9 +194,14 @@ namespace wxl_modern_adt
         wxl::Hook<decltype(&native::CMapRenderChunk_RenderMultiPassVertexPixelShaderBigAlpha)> g_multiVertexBig;
         wxl::Hook<decltype(&native::CMapRenderChunk_RenderMultiPassAlpha)> g_multiAlpha;
         wxl::Hook<decltype(&native::CMapRenderChunk_RenderMultiPassAdditive)> g_multiAdditive;
-        wxl::Hook<decltype(&native::CWorldScene_RenderChunks)> g_renderChunks;
         wxl::Hook<decltype(&native::CMapChunk_CreateDetailDoodads)> g_detailDoodads;
         wxl::Hook<decltype(&native::CDetailDoodadData_Load)> g_detailModelLoad;
+        // Each wrap calls the client's function through its hook's trampoline (native/Originals.hpp).
+        wxl::Hook<decltype(&native::CMapRenderChunk_CreateShadowTex)> g_shadowTex;
+        wxl::Hook<decltype(&native::CMapRenderChunk_AllocShadowTexture)> g_allocShadowTexture;
+        wxl::Hook<decltype(&native::CMapRenderChunk_AllocShaderTexture)> g_allocShaderTexture;
+        wxl::Hook<decltype(&native::CWorldScene_RenderChunks)> g_renderChunks;
+        wxl::Hook<decltype(&native::CWorldScene_UpdateViewerLiquid)> g_viewerLiquid;
 
         /// Attaches a detour (a replacement, or an observer that calls the next link).
         template <class H, class F>
@@ -211,6 +211,16 @@ namespace wxl_modern_adt
                 return true;
             wxl::Log::Warn("{}: not replaced", name);
             return false;
+        }
+
+        /// Attaches a wrap; once attached, its hook's trampoline is the wrap's way to the client's own function.
+        template <class H, class F>
+        bool Wrap(H& hook, const char* name, uintptr_t address, F* with, F*& original)
+        {
+            if (!Replace(hook, name, address, with))
+                return false;
+            original = hook.Original();
+            return true;
         }
     }
 
@@ -250,12 +260,13 @@ namespace wxl_modern_adt
         // A character's water effects (footstep sprays, ripples) from the retail rows.
         effects::Install();
         native::g_mapObjScale = true;
-        Replace(g_createMapObjDef, "CMap::CreateMapObjDef", off::CMap::CreateMapObjDef_7BF460, &native::CMap_CreateMapObjDef);
+        Wrap(g_createMapObjDef, "CMap::CreateMapObjDef", off::CMap::CreateMapObjDef_7BF460, &native::CMap_CreateMapObjDef,
+             native::g_original.createMapObjDef);
         if (nativeSettings.Minimap)
             Replace(g_loadMinimapNames, "LoadMD5Names", off::LoadMD5Names, &LoadMinimapNames);
         Replace(g_loadWdt, "CMap::LoadWdt", off::CMap::LoadWdt, &native::CMap_LoadWdt);
         if (nativeSettings.TextureBlobs)
-            Replace(g_blobLoad, "CTextureBlob::Load", off::CTextureBlob::Load, &native::CTextureBlob_Load);
+            Wrap(g_blobLoad, "CTextureBlob::Load", off::CTextureBlob::Load, &native::CTextureBlob_Load, native::g_original.blobLoad);
         Replace(g_loadWdl, "CMapLowDetail::Load", off::CMapLowDetail::Load, &native::CMapLowDetail_Load);
         const bool freeArea = Replace(g_freeArea, "CMap::FreeArea", off::CMap::FreeArea, &FreeArea);
         const bool farCreate = farSettings.FarCreate && freeArea;
@@ -275,18 +286,17 @@ namespace wxl_modern_adt
             Replace(g_canMergeLayers, "CMapChunk::CanMergeChunkLayers", off::CMapChunk::CanMergeChunkLayers,
                     &native::CMapChunk_CanMergeChunkLayers_entry);
         }
-        // Split tiles: the area's load and callback, both tables' readers and the texture flags go together, with
-        // the purge and free that end a split tile's reads and state.
+        // Split tiles: the area's load and callback and both tables' readers go together (the texture flags and the
+        // alpha scale laid where the client reads them), with the purge and free that end a split tile's reads and state.
         if (freeArea && Replace(g_purgeArea, "CMapArea::Purge", off::CMapArea::Purge, &PurgeArea))
         {
-            Replace(g_areaLoad, "CMapArea::Load", off::CMapArea::Load, &native::CMapArea_Load);
-            Replace(g_areaCallback, "CMapArea::AsyncCallback", off::CMapArea::AsyncCallback, &native::CMapArea_AsyncCallback);
-            Replace(g_areaChunks, "CMapArea::ProcessIffChunks", off::CMapArea::ProcessIffChunks,
-                    &native::CMapArea_ProcessIffChunks);
-            Replace(g_terrainTexture, "CMapArea::LoadTerrainTexture", off::CMapArea::LoadTerrainTexture,
-                    &native::CMapArea_LoadTerrainTexture);
-            Replace(g_chunkChunks, "CMapChunk::ProcessIffChunks", off::CMapChunk::ProcessIffChunks,
-                    &native::CMapChunk_ProcessIffChunks);
+            Wrap(g_areaLoad, "CMapArea::Load", off::CMapArea::Load, &native::CMapArea_Load, native::g_original.areaLoad);
+            Wrap(g_areaCallback, "CMapArea::AsyncCallback", off::CMapArea::AsyncCallback, &native::CMapArea_AsyncCallback,
+                 native::g_original.areaCallback);
+            Wrap(g_areaChunks, "CMapArea::ProcessIffChunks", off::CMapArea::ProcessIffChunks, &native::CMapArea_ProcessIffChunks,
+                 native::g_original.areaChunks);
+            Wrap(g_chunkChunks, "CMapChunk::ProcessIffChunks", off::CMapChunk::ProcessIffChunks, &native::CMapChunk_ProcessIffChunks,
+                 native::g_original.chunkChunks);
             const bool refs = Replace(g_createRefs, "CMapChunk::CreateRefs", off::CMapChunk::CreateRefs, &native::CMapChunk_CreateRefs);
             // A split tile's doodads made once the client could draw them: its _obj1 read beside it, the waiting refs
             // made by a pass after the client's area update, forgotten with their chunk and map.
@@ -306,24 +316,19 @@ namespace wxl_modern_adt
                 native::g_horizon = {true, static_cast<float>(farSettings.FarHorizonRatio) / 1000.0f,
                                      static_cast<uint32_t>(farSettings.FarHorizonMaxPlacements), farSettings.FarHorizonOcclusion};
             }
-            // A split tile's layer count (in _tex0) for its ground clutter, and its _tex0 alpha scale for every
-            // reader of the alpha and shadow textures' size.
+            // A split tile's layer count (in _tex0) for its ground clutter, and its _tex0 alpha scale for the
+            // shadow textures' size.
             Replace(g_detailModels, "CMapChunk::LoadDetailDoodadModels", off::CMapChunk::LoadDetailDoodadModels,
                     &native::CMapChunk_LoadDetailDoodadModels);
-            Replace(g_queryShadow, "CMap::QueryShadow", off::CMap::QueryShadow, &native::CMap_QueryShadow);
-            Replace(g_chunkLayerTex, "CMapRenderChunk::CreateChunkLayerTex", off::CMapRenderChunk::CreateChunkLayerTex,
-                    &native::CMapRenderChunk_CreateChunkLayerTex);
-            Replace(g_shadowTex, "CMapRenderChunk::CreateShadowTex", off::CMapRenderChunk::CreateShadowTex,
-                    &native::CMapRenderChunk_CreateShadowTex);
-            Replace(g_allocLayerTexture, "CMapRenderChunk::AllocLayerTexture", off::CMapRenderChunk::AllocLayerTexture,
-                    &native::CMapRenderChunk_AllocLayerTexture);
-            Replace(g_allocShadowTexture, "CMapRenderChunk::AllocShadowTexture", off::CMapRenderChunk::AllocShadowTexture,
-                    &native::CMapRenderChunk_AllocShadowTexture);
+            Wrap(g_shadowTex, "CMapRenderChunk::CreateShadowTex", off::CMapRenderChunk::CreateShadowTex,
+                 &native::CMapRenderChunk_CreateShadowTex, native::g_original.createShadowTex);
+            Wrap(g_allocShadowTexture, "CMapRenderChunk::AllocShadowTexture", off::CMapRenderChunk::AllocShadowTexture,
+                 &native::CMapRenderChunk_AllocShadowTexture, native::g_original.allocShadowTexture);
         }
         // The alpha texture's maker also makes the layer pass's textures: replaced for split tiles or for the pass.
         if (freeArea || g_releaseLayers)
-            Replace(g_allocShaderTexture, "CMapRenderChunk::AllocShaderTexture", off::CMapRenderChunk::AllocShaderTexture,
-                    &native::CMapRenderChunk_AllocShaderTexture);
+            Wrap(g_allocShaderTexture, "CMapRenderChunk::AllocShaderTexture", off::CMapRenderChunk::AllocShaderTexture,
+                 &native::CMapRenderChunk_AllocShaderTexture, native::g_original.allocShaderTexture);
         {
             // Every reader of a chunk's holes: drawing, collision, height, occlusion and culling.
             Replace(g_createIndices, "CMapChunk::CreateIndices", off::CMapChunk::CreateIndices,
@@ -398,7 +403,8 @@ namespace wxl_modern_adt
                     &native::CMapRenderChunk_RenderMultiPassAdditive);
         }
         if (draw::g_draw.upsideDown)
-            Replace(g_renderChunks, "CWorldScene::RenderChunks", off::CWorldScene::RenderChunks, &native::CWorldScene_RenderChunks);
+            Wrap(g_renderChunks, "CWorldScene::RenderChunks", off::CWorldScene::RenderChunks, &native::CWorldScene_RenderChunks,
+                 native::g_original.renderChunks);
         // The readers of a liquid type's material and settings (terrain and map object liquids alike), and of
         // its particle slots: each type drawn by a material the client has, nothing written past its buffers.
         {
@@ -406,8 +412,8 @@ namespace wxl_modern_adt
                     &native::Liquid_CMaterialBank_GetMaterial);
             Replace(g_updateRecord, "Liquid::CSettingsBank::UpdateRecord", off::Liquid::CSettingsBank::UpdateRecord,
                     &native::Liquid_CSettingsBank_UpdateRecord);
-            Replace(g_viewerLiquid, "CWorldScene::UpdateViewerLiquid", off::CWorldScene::UpdateViewerLiquid,
-                    &native::CWorldScene_UpdateViewerLiquid);
+            Wrap(g_viewerLiquid, "CWorldScene::UpdateViewerLiquid", off::CWorldScene::UpdateViewerLiquid,
+                 &native::CWorldScene_UpdateViewerLiquid, native::g_original.updateViewerLiquid);
         }
     }
 }

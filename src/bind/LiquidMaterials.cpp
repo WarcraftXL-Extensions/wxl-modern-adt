@@ -211,7 +211,7 @@ namespace wxl_modern_adt::bind
 
     bool ParticlesDrawable(uint32_t type, const LiquidTypeRec* row)
     {
-        if (static_cast<uint32_t>(row->m_particleTexSlots) < kParticleSlotRows)
+        if (ParticleSlotsFit(row))
             return true;
         if (g_particleLogged.First(type))
         {

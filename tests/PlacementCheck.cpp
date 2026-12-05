@@ -15,6 +15,7 @@
 #include "bind/SplitArea.hpp"
 #include "format/Walk.hpp"
 #include "native/MapObjDefs.hpp"
+#include "native/Originals.hpp"
 #include "native/SplitReads.hpp"
 
 #include "wxl/offsets/CMapObj.hpp"
@@ -251,6 +252,16 @@ namespace
         uint64_t compared = 0, same = 0, sameRecords = 0, owners = 0, scaled = 0, notOne = 0;
     };
 
+    /// The client's own CreateMapObjDef behind its stand-in, for the native wrap: unstubbed for the call, stood in for
+    /// again after (the stock kit gives no trampoline).
+    CMapObjDef* __cdecl ClientCreateMapObjDef(char* fileName, SMMapObjDef* def, C3Vector* center, bool cached)
+    {
+        stock::Unstub(off::CMap::CreateMapObjDef_7BF460);
+        CMapObjDef* made = reinterpret_cast<native::CreateMapObjDefFn>(off::CMap::CreateMapObjDef_7BF460)(fileName, def, center, cached);
+        stock::Stub(off::CMap::CreateMapObjDef_7BF460, reinterpret_cast<const void*>(&native::CMap_CreateMapObjDef));
+        return made;
+    }
+
     /// Each placement against Wow.exe's own placement of its first record: position, box, sphere, matrices, ids, sets.
     Diff Compare()
     {
@@ -326,6 +337,7 @@ int main(int argc, char** argv)
     stock::Stub(off::TSList_DBCache_GuildStats_C_int_HASHKEY_INT_DBCACHEHASH_TSGetExplicitLink_DBCache_GuildStats_C_int_HASHKEY_INT_DBCACHEHASH::LinkToTail,
                 reinterpret_cast<const void*>(&LinkTail));
     stock::Stub(off::CMap::CreateMapObjDef_7BF460, reinterpret_cast<const void*>(&native::CMap_CreateMapObjDef));
+    native::g_original.createMapObjDef = &ClientCreateMapObjDef;
 
     // The maps folder's one map: its name lists (the pack's own, then a global one) for names by FileDataID.
     const fs::path maps(corpus);

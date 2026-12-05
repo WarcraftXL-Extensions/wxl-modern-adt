@@ -12,6 +12,7 @@
 #include "SplitHarness.hpp"
 #include "bind/EmptyTile.hpp"
 #include "bind/SplitArea.hpp"
+#include "native/Originals.hpp"
 #include "native/SplitReads.hpp"
 
 #include <cstdio>
@@ -58,6 +59,16 @@ namespace
         native::ReleaseTileParts(area);
         g_textures.erase(area);
         std::free(area);
+    }
+
+    /// The client's own ProcessIffChunks behind its stand-in, for the native wrap: unstubbed for the call, stood in
+    /// for again after (the stock kit gives no trampoline).
+    void __fastcall ClientAreaChunks(CMapArea* area, void* edx)
+    {
+        stock::Unstub(off::CMapArea::ProcessIffChunks);
+        reinterpret_cast<void(__fastcall*)(CMapArea*, void*)>(off::CMapArea::ProcessIffChunks)(area, edx);
+        stock::Stub(off::CMapArea::ProcessIffChunks, reinterpret_cast<const void*>(&native::CMapArea_ProcessIffChunks));
+    native::g_original.areaChunks = &ClientAreaChunks;
     }
 
     uint64_t Kept()
@@ -293,6 +304,7 @@ int main(int argc, char** argv)
     harness::Install();
     // As in the game: the area callback's own processing of a tile read alone reaches the native one through its hook.
     stock::Stub(off::CMapArea::ProcessIffChunks, reinterpret_cast<const void*>(&native::CMapArea_ProcessIffChunks));
+    native::g_original.areaChunks = &ClientAreaChunks;
 
     const split::Split files = split::SplitFiles(false);
     Files(20, 20, files.root, &files.tex0, &files.obj0);

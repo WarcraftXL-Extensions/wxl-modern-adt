@@ -65,6 +65,10 @@ namespace wxl_modern_adt::bind
         const uint32_t* textureFlags = nullptr;
         uint32_t textureFlagCount = 0;
         uint32_t textureFlagStride = 0;
+        /// The same flags in MTXF's layout, one dword a texture (zero past _tex0's entries): the client reads them
+        /// through area->m_textureFlags. Null when _tex0 has no flags.
+        uint32_t* clientTextureFlags = nullptr;
+        uint32_t clientTextureFlagCount = 0;
         /// The root's blend meshes (MBMH, MBNV, MBMI), where they lie in the root (null when it has none).
         const uint8_t* blendMeshes = nullptr;
         uint32_t blendMeshCount = 0;
@@ -108,11 +112,14 @@ namespace wxl_modern_adt::bind
     /// MDID's names block of a split area (`size` bytes), or null.
     char* MakeNames(SplitArea* split, uint32_t size);
 
+    /// The client's texture flags of a split area (`count` dwords, zeroed), made again on each call, or null.
+    uint32_t* MakeTextureFlags(SplitArea* split, uint32_t count);
+
     /// The height blend's block of a split area (`count` entries of kHeightEntryBytes, zeroed), or null.
     inline constexpr uint32_t kHeightEntryBytes = 12;
     void* MakeHeights(SplitArea* split, uint32_t count, uint32_t entryBytes = kHeightEntryBytes);
 
-    /// Forgets an area: its block, names and slot (the caller has freed its buffers and ended its reads).
+    /// Forgets an area: its blocks, names, texture flags and slot (the caller has freed its buffers and ended its reads).
     void EndSplit(SplitArea* split);
 
     /// Whether any area is split (the fast path of every lookup).

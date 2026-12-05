@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// CTextureBlob::Load (a map's <map>.tex) for the blobs of newer clients: their textures named by FileDataID.
-// The client's own blobs are laid exactly as the client lays them (bind/TextureBlob.hpp says what differs).
+// CTextureBlob::Load wrapped (a map's <map>.tex): a newer client's blob, its textures named by FileDataID, laid in the
+// client's layout and listed before the client's load, which then finds it; the client's own blobs loaded by the client
+// (bind/TextureBlob.hpp says what differs). A file that cannot be laid is left to the textures' own files.
 
 #include "bind/FileNames.hpp"
 #include "bind/TextureBlob.hpp"
 #include "native/Natives.hpp"
+#include "native/Originals.hpp"
 
 #include "wxl/Log.hpp"
 #include "wxl/offsets/CTextureBlob.hpp"
@@ -61,48 +63,62 @@ namespace wxl_modern_adt::native
         }
     }
 
+    namespace
+    {
+        /// The blob file `name` read and laid. False when it cannot be opened, cannot be laid (told) or its blob cannot
+        /// be had; true when the client may load it: a newer blob is then in the client's list, its own left to it.
+        bool LayForClient(const char* name)
+        {
+            void* file = stock::OpenFile(name, 0);
+            if (!file)
+                return false;
+            std::vector<uint8_t> bytes(stock::SFileGetFileSize(file, nullptr));
+            if (!bytes.empty())
+                stock::SFileReadFile(file, bytes.data(), static_cast<uint32_t>(bytes.size()), nullptr, nullptr, 0);
+            stock::SFileCloseFile(file);
+
+            // Laid before the client's list is touched: a file that cannot be laid leaves no blob behind.
+            bind::blob::Layout laid;
+            uint32_t named = 0;
+            const bool own = bind::blob::NamesItself(bytes.data(), static_cast<uint32_t>(bytes.size()));
+            const auto result = bind::blob::Lay(bytes.data(), static_cast<uint32_t>(bytes.size()),
+                                                [&](uint32_t id) { return TextureName(id, named); }, laid);
+            if (result != bind::blob::Result::Ok)
+            {
+                wxl::Log::Warn("texture blob {}: not laid (a cut file, or no texture table): left to the textures' own files", name);
+                return false;
+            }
+            if (own)
+                return true;
+
+            void* memory = stock::SMemAlloc(laid.block.size(), ".\TextureBlob.cpp", 0x53, 0);
+            if (!memory)
+                return false;
+            std::memcpy(memory, laid.block.data(), laid.block.size());
+
+            void* blob = stock::Alloc(reinterpret_cast<void*>(stock::kBlobList), nullptr, 2, 0, 0);
+            if (!blob)
+                return false;
+            std::strncpy(static_cast<char*>(blob), name, kNameBytes - 1);
+            static_cast<char*>(blob)[kNameBytes - 1] = 0;
+            const uint32_t base = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(memory));
+            Set(blob, kBlock, base);
+            Set(blob, kEntries, base + laid.entries);
+            Set(blob, kCount, laid.count);
+            Set(blob, kNames, base + laid.names);
+            Set(blob, kData, base + laid.data);
+            stock::HashTextures(blob);
+            wxl::Log::Info("texture blob {}: {} textures named by FileDataID ({} found in the FileDataID tables)", name, laid.count, named);
+            return true;
+        }
+    }
+
+    // CTextureBlob::Load, Wow.exe 0x004C0F50 (cdecl).
     int32_t __cdecl CTextureBlob_Load(const char* name)
     {
-        if (stock::FindByName(name))
-            return 1;
-        void* file = stock::OpenFile(name, 0);
-        if (!file)
+        // A blob already listed (one laid here included) is the client's to find.
+        if (!stock::FindByName(name) && !LayForClient(name))
             return 0;
-        std::vector<uint8_t> bytes(stock::SFileGetFileSize(file, nullptr));
-        if (!bytes.empty())
-            stock::SFileReadFile(file, bytes.data(), static_cast<uint32_t>(bytes.size()), nullptr, nullptr, 0);
-        stock::SFileCloseFile(file);
-
-        // Laid before the client's list is touched: a file that cannot be laid leaves no blob behind.
-        bind::blob::Layout laid;
-        uint32_t named = 0;
-        const bool own = bind::blob::NamesItself(bytes.data(), static_cast<uint32_t>(bytes.size()));
-        const auto result = bind::blob::Lay(bytes.data(), static_cast<uint32_t>(bytes.size()),
-                                            [&](uint32_t id) { return TextureName(id, named); }, laid);
-        if (result != bind::blob::Result::Ok)
-        {
-            wxl::Log::Warn("texture blob {}: not laid (a cut file, or no texture table): left to the textures' own files", name);
-            return 0;
-        }
-        void* memory = stock::SMemAlloc(laid.block.size(), ".\TextureBlob.cpp", 0x53, 0);
-        if (!memory)
-            return 0;
-        std::memcpy(memory, laid.block.data(), laid.block.size());
-
-        void* blob = stock::Alloc(reinterpret_cast<void*>(stock::kBlobList), nullptr, 2, 0, 0);
-        if (!blob)
-            return 0;
-        std::strncpy(static_cast<char*>(blob), name, kNameBytes - 1);
-        static_cast<char*>(blob)[kNameBytes - 1] = 0;
-        const uint32_t base = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(memory));
-        Set(blob, kBlock, base);
-        Set(blob, kEntries, base + laid.entries);
-        Set(blob, kCount, laid.count);
-        Set(blob, kNames, base + laid.names);
-        Set(blob, kData, base + laid.data);
-        stock::HashTextures(blob);
-        if (!own)
-            wxl::Log::Info("texture blob {}: {} textures named by FileDataID ({} found in the FileDataID tables)", name, laid.count, named);
-        return 1;
+        return g_original.blobLoad(name);
     }
 }

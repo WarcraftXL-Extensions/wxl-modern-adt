@@ -1,13 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// CMapRenderChunk::CreateShadowTex at the tile's alpha scale (a split tile's _tex0 MAMP), unshadowed without a shadow map.
+// CMapRenderChunk::CreateShadowTex wrapped: a chunk without a shadow map read as an unshadowed one by the client's.
 
-
-#include "client/Types.hpp"
-#include "bind/ChunkLayers.hpp"
-
-#include <new>
-#include <typeinfo>
-#include "wxl/offsets/CMapRenderChunk.hpp"
+#include "native/Natives.hpp"
+#include "native/Originals.hpp"
 
 namespace wxl_modern_adt::native
 {
@@ -15,54 +10,34 @@ namespace wxl_modern_adt::native
 
     namespace
     {
-        namespace stock
-        {
-            inline const auto CMapRenderChunk_ExpandShadowBitsToTexelsMip = reinterpret_cast<void(__stdcall*)(uint16_t *, uint32_t, uint8_t *)>(::wxl::offsets::CMapRenderChunk::ExpandShadowBitsToTexelsMip);
-            inline const auto CMapRenderChunk_ExpandShadowBitsToTexels = reinterpret_cast<void(__stdcall*)(uint16_t *, uint32_t, uint8_t *)>(::wxl::offsets::CMapRenderChunk::ExpandShadowBitsToTexels);
-            inline uint32_t* const CMapRenderChunk_s_defaultTex = reinterpret_cast<uint32_t*>(::wxl::offsets::CMapRenderChunk::s_defaultTex);
-        }
-    }
+        /// The chunk header's flag that says the chunk holds a shadow map (MCNK 0x1).
+        constexpr uint32_t kShadowed = 0x1;
 
-    // TSLink<CMapBaseObjLink>::Next, inlined in Wow.exe: a function of its own here.
-    static CMapBaseObjLink * __cdecl TSLink_CMapBaseObjLink_Next(TSLink_CMapBaseObjLink* self)
-    {
-        using T [[maybe_unused]] = CMapBaseObjLink;
-        return (reinterpret_cast<uintptr_t>(self->m_next) & 1) ? nullptr : self->m_next;
-    }
-
-    // TSList<CMapBaseObjLink, TSGetExplicitLink<CMapBaseObjLink>>::Head, inlined in Wow.exe: a function of its own here.
-    static CMapBaseObjLink * __cdecl TSList_CMapBaseObjLink_TSGetExplicitLink_Head(TSList_CMapBaseObjLink_TSGetExplicitLink_CMapBaseObjLink* self)
-    {
-        using T [[maybe_unused]] = CMapBaseObjLink;
-        using TGetLink [[maybe_unused]] = TSGetExplicitLink_CMapBaseObjLink;
-        return TSLink_CMapBaseObjLink_Next(&(self->m_terminator));
+        /// The bits of a 64 by 64 shadow map with no cell shadowed (the expanders only read it).
+        uint8_t g_unshadowed[64 * 64 / 8] = {};
     }
 
     // CMapRenderChunk::CreateShadowTex, Wow.exe 0x007B9950 (thiscall).
-    void __fastcall CMapRenderChunk_CreateShadowTex(CMapRenderChunk* self, void* /* edx */)
+    void __fastcall CMapRenderChunk_CreateShadowTex(CMapRenderChunk* self, void* edx)
     {
+        // The client reads the chunk's map when its header flags one, else none, and expands it without a test for
+        // null: for the call, a chunk without a map (unflagged, or a split chunk whose _tex0 holds no MCSH) is flagged
+        // and given an unshadowed one, then put back as it was.
         CMapChunk* chunk = self->m_mapChunks[0];
-        uint8_t* shadowMap = nullptr;
-
-        if (chunk->m_header->m_flags & 0x1) {
-            shadowMap = chunk->m_shadowMap;
+        SMChunk* header = chunk->m_header;
+        const uint32_t flags = header->m_flags;
+        uint8_t* const shadowMap = chunk->m_shadowMap;
+        const bool absent = !(flags & kShadowed) || !shadowMap;
+        if (absent)
+        {
+            header->m_flags = flags | kShadowed;
+            chunk->m_shadowMap = g_unshadowed;
         }
-
-        // No shadow map (none in the file): the texels of an unshadowed one, where Wow.exe's expanders would read
-        // through null.
-        static const uint8_t kNoShadow[64 * 64 / 8] = {};
-
-        if (!shadowMap) {
-            shadowMap = const_cast<uint8_t*>(kNoShadow);
-        }
-
-        CMapArea* area = static_cast<CMapArea*>(TSList_CMapBaseObjLink_TSGetExplicitLink_Head(&(chunk->m_parentLinkList))->m_ref);
-        uint32_t size = 64 >> bind::MampValue(area);
-
-        if (self->m_renderFlags & 0x8) {
-            stock::CMapRenderChunk_ExpandShadowBitsToTexelsMip(reinterpret_cast<uint16_t*>(stock::CMapRenderChunk_s_defaultTex), size, shadowMap);
-        } else {
-            stock::CMapRenderChunk_ExpandShadowBitsToTexels(reinterpret_cast<uint16_t*>(stock::CMapRenderChunk_s_defaultTex), size, shadowMap);
+        g_original.createShadowTex(self, edx);
+        if (absent)
+        {
+            header->m_flags = flags;
+            chunk->m_shadowMap = shadowMap;
         }
     }
 }

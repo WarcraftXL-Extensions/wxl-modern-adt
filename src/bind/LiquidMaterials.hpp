@@ -58,6 +58,12 @@ namespace wxl_modern_adt::bind
     /// A texture name copied into the client's 128-byte buffer: cut to 127 characters (logged once a type).
     void CopyTextureName(char (&to)[kTextureNameBytes], const char* from, uint32_t type);
 
+    /// Whether a type's particle slot index lies inside the client's particulate table (nothing logged).
+    inline bool ParticleSlotsFit(const client::LiquidTypeRec* row)
+    {
+        return static_cast<uint32_t>(row->m_particleTexSlots) < kParticleSlotRows;
+    }
+
     /// Whether the client's particulate can draw a type's particles: its slot index inside the client's table
     /// (logged once a type when not).
     bool ParticlesDrawable(uint32_t type, const client::LiquidTypeRec* row);

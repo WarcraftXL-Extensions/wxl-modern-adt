@@ -9,6 +9,7 @@
 #include "draw/LayerPass.hpp"
 #include "native/Natives.hpp"
 
+#include <algorithm>
 #include <cstdio>
 #include <string>
 
@@ -147,6 +148,8 @@ namespace
         Check(has(theirs, "single pass culling 1") && has(ours, "single pass culling 2") && has(ours, "solid culling 2") &&
                   has(ours, "zone culling 2") && ours.front() == "push" && ours.back() == "pop" && flagOnly == theirs,
               "upside-down map: Wow.exe draws its lists culled as set (1); native culled the other way (2) inside the push/pop");
+        Check(std::count(ours.begin(), ours.end(), "push") == std::count(ours.begin(), ours.end(), "pop"),
+              "upside-down map: every push of the render states popped");
         ResetDevice();
         g_states[GxRs_Culling].m_value.m_data.i[0] = 0;
         const auto none = Run([] { native::CWorldScene_RenderChunks(); });

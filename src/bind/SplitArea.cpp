@@ -100,6 +100,24 @@ namespace wxl_modern_adt::bind
         return split->names;
     }
 
+    uint32_t* MakeTextureFlags(SplitArea* split, uint32_t count)
+    {
+        if (split->clientTextureFlags)
+        {
+            std::free(split->clientTextureFlags), g_side.Free(split->clientTextureFlagCount * 4);
+            split->clientTextureFlags = nullptr, split->clientTextureFlagCount = 0;
+        }
+        if (!count)
+            return nullptr;
+        split->clientTextureFlags = static_cast<uint32_t*>(std::calloc(count, 4));
+        if (split->clientTextureFlags)
+        {
+            split->clientTextureFlagCount = count;
+            g_side.Load(count * 4, count * 4);
+        }
+        return split->clientTextureFlags;
+    }
+
     void* MakeHeights(SplitArea* split, uint32_t count, uint32_t entryBytes)
     {
         if (split->heights || !count)
@@ -123,6 +141,8 @@ namespace wxl_modern_adt::bind
             std::free(split->chunks), g_side.Free(sizeof(SplitChunks));
         if (split->names)
             std::free(split->names), g_side.Free(split->namesSize);
+        if (split->clientTextureFlags)
+            std::free(split->clientTextureFlags), g_side.Free(split->clientTextureFlagCount * 4);
         // Out of its chain, its block freed.
         for (SplitArea** link = &BucketOf(split->area); *link; link = &(*link)->next)
         {

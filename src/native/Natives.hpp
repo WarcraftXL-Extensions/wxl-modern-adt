@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The native copies of the client's terrain functions, with Wow.exe's own conventions and parameters.
+// The native terrain functions, with Wow.exe's own conventions and parameters: copies that replace the client's whole,
+// and wraps that call the client's own (native/Originals.hpp).
 
 #pragma once
 
@@ -8,6 +9,7 @@
 #include <cstdint>
 
 #include "bind/FileNames.hpp"
+
 
 namespace wxl_modern_adt::bind
 {
@@ -26,7 +28,7 @@ namespace wxl_modern_adt::native
     // The map file and the layers.
     void __cdecl CMap_LoadWdt(void);
 
-    /// CTextureBlob::Load: a map's texture blob, newer files too (textures named by FileDataID).
+    /// CTextureBlob::Load (wrap): a newer map's texture blob (textures named by FileDataID) laid for the client.
     int32_t __cdecl CTextureBlob_Load(const char* name);
     void __fastcall CMapRenderChunk_CreateLayers(client::CMapRenderChunk* self, void* edx);
 
@@ -40,23 +42,21 @@ namespace wxl_modern_adt::native
     bool __cdecl CMapChunk_CanMergeChunkLayers(client::CMapChunk* chunkA, client::CMapChunk* chunkB);
     void CMapChunk_CanMergeChunkLayers_entry();   // takes chunkA in EAX and chunkB in ECX, as Wow.exe's callers pass them
     int32_t __fastcall CMapChunk_LoadDetailDoodadModels(client::CMapChunk* self, void* edx);
-    bool __cdecl CMap_QueryShadow(client::C3Vector* pos);
-    void __fastcall CMapRenderChunk_CreateChunkLayerTex(client::CMapRenderChunk* self, void* edx, client::CMapRenderChunkLayer* layer);
+    /// Wrappers of the client's own (native/Originals.hpp): a chunk without a shadow map gets no shadow texture and is expanded
+    /// as unshadowed; the alpha texture's maker also makes the extra layers' pass textures.
     void __fastcall CMapRenderChunk_CreateShadowTex(client::CMapRenderChunk* self, void* edx);
-    void __fastcall CMapRenderChunk_AllocLayerTexture(client::CMapRenderChunk* self, void* edx, client::CMapRenderChunkLayer* layer);
     void __fastcall CMapRenderChunk_AllocShadowTexture(client::CMapRenderChunk* self, void* edx);
     void __fastcall CMapRenderChunk_AllocShaderTexture(client::CMapRenderChunk* self, void* edx);
 
-    // Split tiles: the three reads, the area's and the chunk's tables, texture flags, placements.
+    // Split tiles (wraps, but CreateRefs): the three reads, the area's and the chunk's tables, placements.
     void __fastcall CMapArea_Load(client::CMapArea* self, void* edx, const char* fileName);
     void __cdecl CMapArea_AsyncCallback(void* param);
     void __fastcall CMapArea_ProcessIffChunks(client::CMapArea* self, void* edx);
-    void __fastcall CMapArea_LoadTerrainTexture(client::CMapArea* self, void* edx, client::CMapAreaTexture* areaTexture, int32_t textureId);
     void __fastcall CMapChunk_ProcessIffChunks(client::CMapChunk* self, void* edx, bool a3);
     void __fastcall CMapChunk_CreateRefs(client::CMapChunk* self, void* edx, client::CMapArea* area, uint32_t* mcrfPtr,
                                          uint32_t doodadRefs, uint32_t mapObjRefs);
 
-    // A tile's map object placement (MODF), its scale kept for the map object extension.
+    // A tile's map object placement (MODF, wrap), its scale kept for the map object extension.
     client::CMapObjDef* __cdecl CMap_CreateMapObjDef(char* fileName, client::SMMapObjDef* def, client::C3Vector* center, bool cached);
 
     // The readers of a chunk's holes.
@@ -78,12 +78,12 @@ namespace wxl_modern_adt::native
     // A chunk's liquids from its tile's instances (MH2O).
     void __fastcall CMapChunk_CreateLiquids(client::CMapChunk* self, void* edx, bool a3);
 
-    // The liquid material and settings banks, and the viewer's liquid (its particles).
+    // The liquid material and settings banks, and the viewer's liquid (its particles; a wrapper).
     client::Liquid::IMaterial* __cdecl Liquid_CMaterialBank_GetMaterial(uint32_t liquidType);
     bool __cdecl Liquid_CSettingsBank_UpdateRecord(client::Liquid::CMaterialSettings* settings, uint32_t liquidType);
     void __cdecl CWorldScene_UpdateViewerLiquid(void);
 
-    // The terrain's draw: each layer pass (shader and fixed paths) and the chunk lists' draw.
+    // The terrain's draw: each layer pass (shader and fixed paths) and the chunk lists' draw (a wrapper).
     void __fastcall CMapRenderChunk_RenderSinglePassVertexPixelShader(client::CMapRenderChunk* self, void* edx);
     void __fastcall CMapRenderChunk_RenderSinglePassPixelShader(client::CMapRenderChunk* self, void* edx);
     void __cdecl CMapRenderChunk_RenderMultiPassPixelShader(client::CMapRenderChunk* renderChunk);

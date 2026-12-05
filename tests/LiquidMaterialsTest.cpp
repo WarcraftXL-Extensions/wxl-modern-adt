@@ -332,6 +332,8 @@ namespace
         Check(client.find(" init 952") != std::string::npos && ours.find(" init 952") == std::string::npos &&
                   ours.find("952 on 0") != std::string::npos && ours.find(" init 947") != std::string::npos,
               "type 952 (particles in slot row 5, past the client's 5): Wow.exe turns them on, ours leaves them off");
+        Check((liquid_tables::Type(952)->m_flags & 0x8) && (liquid_tables::Type(947)->m_flags & 0x8),
+              "the rows' particle flags as they were after the viewer's liquid");
         Check(Viewer(kStockViewer, {0, 947, 3, 0}) == Viewer(&native::CWorldScene_UpdateViewerLiquid, {0, 947, 3, 0}),
               "a newer client's ocean and magma: Wow.exe's particles");
         Check(bind::MaterialCountsNow().particlesOff == 1, "particles left off counted once a type");

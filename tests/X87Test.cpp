@@ -152,7 +152,7 @@ namespace
                              reinterpret_cast<FrustumFn>(off::CMapChunk::Intersect_7D8E00), &frustum, sse);
     }
 
-    // --- the ground type and the shadow under a position ---
+    // --- the ground type under a position ---
 
     Chunk g_grid[256];
     CMapArea g_area;
@@ -211,8 +211,6 @@ namespace
     {
         stock::Stub(off::CMap::GetLoadedArea, reinterpret_cast<const void*>(&FakeLoadedArea));
         stock::Stub(off::WowClientDB_LiquidTypeRec::GetRecord, reinterpret_cast<const void*>(&FakeEffect));
-        static uint8_t shadows[256][512];
-        Rng rng{31};
         g_area.m_header = &g_areaHeader;
         for (int k = 0; k < 256; ++k)
         {
@@ -220,9 +218,6 @@ namespace
             c.LowRes(0);
             for (int j = 0; j < 4; ++j)
                 c.layers[j].m_offectId = 4 * k + j;
-            for (uint8_t& b : shadows[k])
-                b = static_cast<uint8_t>(rng.Next());
-            c.chunk.m_shadowMap = shadows[k];
             g_area.m_mapChunks[k] = &c.chunk;
         }
         native::g_groundQuery = {true, true};
@@ -236,15 +231,6 @@ namespace
             return Answer{ok, ok ? static_cast<int32_t>(type) : 0, g_areaX, g_areaY};
         };
         QueryCase("QueryGroundTypeTerrain", ground, 0.24f, 32);
-
-        using ShadowFn = bool(__cdecl*)(C3Vector*);
-        const auto shadow = [](bool mine, C3Vector pos) {
-            const ShadowFn fn = mine ? &native::CMap_QueryShadow : reinterpret_cast<ShadowFn>(off::CMap::QueryShadow);
-            g_areaX = g_areaY = -1;
-            return Answer{fn(&pos), 0, g_areaX, g_areaY};
-        };
-        QueryCase("QueryShadow (by chunk)", shadow, 0.03f, 33);
-        QueryCase("QueryShadow (by shadow cell)", shadow, 1.92f, 34);
         stock::Unstub(off::CMap::GetLoadedArea);
         stock::Unstub(off::WowClientDB_LiquidTypeRec::GetRecord);
     }
