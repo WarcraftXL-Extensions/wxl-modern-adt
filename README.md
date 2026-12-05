@@ -1,7 +1,27 @@
+<div align="center">
+
+<img src="assets/banner.svg" alt="wxl-modern-adt" width="100%">
+
+[![License](https://img.shields.io/badge/license-GPLv3-d49a45?style=flat-square&labelColor=0a0a0a)](LICENSE)
+![Client](https://img.shields.io/badge/client-3.3.5a%20·%2012340-c9ccd1?style=flat-square&labelColor=0a0a0a)
+[![SDK](https://img.shields.io/badge/SDK-1.2-d49a45?style=flat-square&labelColor=0a0a0a)](https://github.com/WarcraftXL/wxl-sdk)
+
+</div>
+
 # wxl-modern-adt
 
-A [WarcraftXL](https://github.com/WarcraftXL/wxl-core) extension that reads the terrain files of newer clients natively. The 3.3.5a client opens one file per map tile; a newer tile is split in several files (root, textures, objects) and its names, layers, liquids and placements differ. This extension replaces the client's terrain loading, queries and draw with native code that fills the client's own structures directly, with no conversion step.
+A WarcraftXL client extension that reads the terrain files of newer clients natively (split tiles, maps by FileDataID, low detail, liquids), and draws their retail water, fog and map lights with its own shader programs.
 
-Build: `./build.sh` (add `--test` to run the tests under wine).
+```sh
+cmake -S . -B build -A Win32 -DCMAKE_PREFIX_PATH=<sdk prefix>
+cmake --build build --config Release
+ctest --test-dir build -C Release
+```
 
-Documentation: `wxl_docs/extensions/wxl-modern-adt/`.
+From Linux, with llvm-mingw and wine:
+
+```sh
+./build.sh --sdk <sdk prefix> --test
+```
+
+Documentation: `extensions/wxl-modern-adt/` in the WarcraftXL documentation.

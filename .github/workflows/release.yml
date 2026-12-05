@@ -1,0 +1,158 @@
+# Builds wxl-modern-adt against the WarcraftXL SDK (Win32) and runs its tests, on Windows with MSVC and on Linux with
+# llvm-mingw and wine. The tests that need a stock Wow.exe (WXL_WOW_EXE), folders of real maps (label corpus) or a
+# hardware Direct3D 9 device are reported as skipped on the runners. On a push to main publishes
+# Extensions/wxl-modern-adt/ (the DLL, wxl.json, fog_styles.json and, when DXC is found, the native programs) as a zip on
+# a Release tagged with wxl.json's extension.version.
+name: Build and Release
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  EXT_NAME: wxl-modern-adt
+  SDK_REPO: WarcraftXL/wxl-sdk
+  SDK_REF: main
+  # The llvm-mingw release the Linux job builds with, pinned.
+  LLVM_MINGW_RELEASE: 20241030
+  LLVM_MINGW_ARCHIVE: llvm-mingw-20241030-ucrt-ubuntu-20.04-x86_64
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    defaults:
+      run:
+        shell: pwsh
+
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: ext
+
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ env.SDK_REPO }}
+          ref: ${{ env.SDK_REF }}
+          path: sdk
+
+      - name: Install the SDK
+        run: |
+          cmake -S sdk -B sdk/build -A Win32 -DWXL_SDK_TESTS=OFF
+          cmake --build sdk/build --config Release --parallel
+          cmake --install sdk/build --config Release --prefix sdk-prefix
+
+      - name: Configure (Win32)
+        run: cmake -S ext -B build -A Win32 "-DCMAKE_PREFIX_PATH=$PWD/sdk-prefix"
+
+      - name: Build
+        run: cmake --build build --config Release --parallel
+
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Read the version from the manifest
+        id: v
+        run: |
+          $v = (Get-Content ext/wxl.json -Raw | ConvertFrom-Json).extension.version
+          if (-not $v) { throw "wxl.json has no extension.version" }
+          "version=$v" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Package
+        run: |
+          cmake --install build --config Release --prefix dist
+          Compress-Archive -Path dist/Extensions -DestinationPath "$env:EXT_NAME-${{ steps.v.outputs.version }}.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.EXT_NAME }}-${{ steps.v.outputs.version }}
+          path: ${{ env.EXT_NAME }}-${{ steps.v.outputs.version }}.zip
+          if-no-files-found: error
+
+  linux:
+    runs-on: ubuntu-24.04
+
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: ext
+
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ env.SDK_REPO }}
+          ref: ${{ env.SDK_REF }}
+          path: sdk
+
+      - name: Install ninja and wine
+        run: |
+          sudo dpkg --add-architecture i386
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build xz-utils wine wine32:i386
+
+      - name: Install llvm-mingw
+        run: |
+          curl -fsSL -o llvm-mingw.tar.xz \
+            "https://github.com/mstorsjo/llvm-mingw/releases/download/${LLVM_MINGW_RELEASE}/${LLVM_MINGW_ARCHIVE}.tar.xz"
+          mkdir llvm-mingw
+          tar -xJf llvm-mingw.tar.xz -C llvm-mingw --strip-components=1
+          echo "$PWD/llvm-mingw/bin" >> "$GITHUB_PATH"
+
+      - name: Install the SDK
+        run: |
+          cmake -S sdk -B sdk/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DWXL_SDK_TESTS=OFF \
+                -DCMAKE_TOOLCHAIN_FILE="$PWD/sdk/cmake/toolchain/mingw-i686.cmake"
+          cmake --build sdk/build --parallel
+          cmake --install sdk/build --prefix "$PWD/sdk-prefix"
+
+      - name: Configure
+        run: |
+          cmake -S ext -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+                -DCMAKE_PREFIX_PATH="$PWD/sdk-prefix" \
+                -DCMAKE_TOOLCHAIN_FILE="$PWD/sdk-prefix/lib/cmake/WarcraftXL/toolchain/mingw-i686.cmake"
+
+      - name: Build
+        run: cmake --build build --parallel
+
+      - name: Test (wine)
+        env:
+          WINEDEBUG: -all
+          WINEDLLOVERRIDES: mscoree,mshtml=
+          WINEPREFIX: ${{ runner.temp }}/wine
+        run: |
+          wineboot --init
+          wineserver -p30
+          ctest --test-dir build --output-on-failure
+
+  release:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: wxl-modern-adt-${{ needs.build.outputs.version }}
+
+      - name: Publish
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ needs.build.outputs.version }}
+          name: wxl-modern-adt ${{ needs.build.outputs.version }}
+          body: Built from ${{ github.sha }}
+          files: wxl-modern-adt-${{ needs.build.outputs.version }}.zip
