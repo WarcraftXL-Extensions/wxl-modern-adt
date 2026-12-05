@@ -4,7 +4,8 @@
 // under a black fog (the fog counted once), each at its texture's scale; the fog color put back. No shadow pass, and
 // layers 4 to 7 are not drawn on this path.
 
-#include "native/LayerDrawMultipass.hpp"
+#include "native/LayerDraw.hpp"
+#include "native/Natives.hpp"
 
 namespace wxl_modern_adt::native
 {
@@ -12,16 +13,16 @@ namespace wxl_modern_adt::native
 
     void __cdecl CMapRenderChunk_RenderMultiPassAdditive(CMapRenderChunk* renderChunk)
     {
-        namespace gx = ::wxl_modern_adt::draw::gx;
+        namespace gx = layerdraw::gx;
 
         C44Matrix layerMatrix;
-        multipass::BeginFixed(renderChunk, layerMatrix);
-        multipass::FixedLayers(renderChunk, layerMatrix, [] {
-            // The layers after the first: added, under a black and transparent fog.
-            multipass::SetBlending(GxBlend_NoAlphaAdd);
+        layerdraw::BeginFixed(renderChunk, layerMatrix);
+        layerdraw::FixedLayers(renderChunk, layerMatrix, layerdraw::FixedAlpha::LayerTexture, [] {
+            // The layers after the first: added, under a black and transparent fog (always the state on this path).
+            layerdraw::SetBlending(GxBlend_NoAlphaAdd);
             gx::Set(GxRs_FogColor, 0);
         });
-        gx::Set(GxRs_FogColor, multipass::FogColorValue());
-        multipass::ClearTextures();
+        gx::Set(GxRs_FogColor, layerdraw::FogColorValue());
+        layerdraw::ClearTextures();
     }
 }

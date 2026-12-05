@@ -4,7 +4,8 @@
 // blended over it, each at its texture's scale; then the shadow pass when shadows are on. Layers 4 to 7 are not drawn
 // on this path.
 
-#include "native/LayerDrawMultipass.hpp"
+#include "native/LayerDraw.hpp"
+#include "native/Natives.hpp"
 
 #include "wxl/offsets/CWorld.hpp"
 
@@ -15,7 +16,7 @@ namespace wxl_modern_adt::native
     namespace
     {
         namespace off = ::wxl::offsets;
-        namespace gx = ::wxl_modern_adt::draw::gx;
+        namespace gx = layerdraw::gx;
 
         /// CWorld::enables' shadow flag (Enable_Shadow), in its low byte.
         constexpr uint8_t kShadows = 0x40;
@@ -27,7 +28,7 @@ namespace wxl_modern_adt::native
             const uint8_t enables = *reinterpret_cast<const uint8_t*>(off::CWorld::enables);
             if (!renderChunk->m_shadowTexture || !(enables & kShadows))
                 return;
-            multipass::SetBlending(GxBlend_Alpha);
+            layerdraw::SetBlending(GxBlend_Alpha);
             gx::Bind(GxRs_Texture0, gx::GxTex(*reinterpret_cast<CTexture* const*>(off::CWorld::shadowModTexture), 1));
             gx::Bind(GxRs_Texture1, gx::GxTex(renderChunk->m_shadowTexture, 1));
             gx::Draw(&renderChunk->m_batch);
@@ -37,9 +38,10 @@ namespace wxl_modern_adt::native
     void __cdecl CMapRenderChunk_RenderMultiPassAlpha(CMapRenderChunk* renderChunk)
     {
         C44Matrix layerMatrix;
-        multipass::BeginFixed(renderChunk, layerMatrix);
-        multipass::FixedLayers(renderChunk, layerMatrix, [] { multipass::SetBlending(GxBlend_Alpha); });
+        layerdraw::BeginFixed(renderChunk, layerMatrix);
+        layerdraw::FixedLayers(renderChunk, layerMatrix, layerdraw::FixedAlpha::LayerTexture,
+                               [] { layerdraw::SetBlending(GxBlend_Alpha); });
         DrawShadow(renderChunk);
-        multipass::ClearTextures();
+        layerdraw::ClearTextures();
     }
 }

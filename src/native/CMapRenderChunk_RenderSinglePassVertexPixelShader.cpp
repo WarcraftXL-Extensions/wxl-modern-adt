@@ -17,43 +17,27 @@ namespace wxl_modern_adt::native
 {
     using namespace wxl_modern_adt::client;
 
-    namespace
-    {
-        namespace off = ::wxl::offsets;
-
-        // CMapRenderChunk::SVertexShaderConstants rows: m_texOffset[k] is c13 + k, m_texScale[k] is c17 + k.
-        constexpr uint32_t kOffsetRow = 13;
-        constexpr uint32_t kLayerScaleRow = 18;   // m_texScale[1], layer 0's
-    }
-
     void __fastcall CMapRenderChunk_RenderSinglePassVertexPixelShader(CMapRenderChunk* self, void* /*edx*/)
     {
         namespace ld = layerdraw;
         namespace gx = ld::gx;
 
         const uint32_t count = self->m_layersCount;
-        auto& consts = *reinterpret_cast<CMapRenderChunk_SVertexShaderConstants*>(off::CMapRenderChunk::s_vertexShaderConsts);
+        CMapRenderChunk_SVertexShaderConstants& consts = ld::VertexConstants();
 
-        gx::Set(GxRs_BlendingMode, GxBlend_Opaque);
-        gx::UpdateAlphaRef();
+        ld::SetBlending(GxBlend_Opaque);
         if (self->m_renderFlags & ld::kLightingRow)
             ld::LightingRow(self, count);
 
         for (uint32_t k = 0; k < count; ++k) {
             const CMapRenderChunkLayer& layer = self->m_layers[k];
-            CGxTex* const texture = gx::GxTex(layer.m_texture, 0);
-            gx::Bind(ld::TextureStage(k), texture);
-            gx::Wrap(texture);
-            if (layer.m_flags & ld::kAnimated) {
-                const C4Vector move = draw::Animation(static_cast<uint16_t>(layer.m_flags));
-                consts.m_texOffset[k].x = -(move.x * 0.125f);
-                consts.m_texOffset[k].y = -(move.y * 0.125f);
-            }
+            ld::BindLayerTexture(ld::TextureStage(k), layer);
+            if (ld::Animated(layer))
+                ld::AnimateOffset(consts.m_texOffset[k], layer.m_flags);
         }
         gx::Bind(ld::TextureStage(count), self->m_terrainBlendTexture ? gx::GxTex(self->m_terrainBlendTexture, 1) : nullptr);
 
-        reinterpret_cast<void(__cdecl*)(CMapRenderChunk*, int32_t, int32_t)>(off::CMapRenderChunk::SetVertexShader)(
-            self, static_cast<int32_t>(count + 1), ld::Specular(self) ? 1 : 0);
+        ld::SetVertexProgram(self, static_cast<int32_t>(count + 1), ld::Specular(self));
 
         // Texture scale, over the rows SetVertexShader has just written (here only, or it would build up).
         bool scaled = false;
@@ -68,8 +52,8 @@ namespace wxl_modern_adt::native
             scaled = true;
         }
         if (scaled) {
-            gx::Rows(GxSh_Vertex, kOffsetRow, &consts.m_texOffset[0].x, 4);
-            gx::Rows(GxSh_Vertex, kLayerScaleRow, &consts.m_texScale[1].x, 4);
+            gx::Rows(GxSh_Vertex, ld::kOffsetRow, &consts.m_texOffset[0].x, 4);
+            gx::Rows(GxSh_Vertex, ld::kScaleRow, &consts.m_texScale[1].x, 4);
         }
 
         const bool heightDrawn = draw::DrawHeightBlend(self);
@@ -77,11 +61,11 @@ namespace wxl_modern_adt::native
             gx::Draw(&self->m_batch);
 
         for (uint32_t k = 0; k < count; ++k) {
-            if (!(self->m_layers[k].m_flags & ld::kAnimated))
+            if (!ld::Animated(self->m_layers[k]))
                 continue;
             consts.m_texOffset[k].x = 0.0f;
             consts.m_texOffset[k].y = 0.0f;
-            gx::Rows(GxSh_Vertex, kOffsetRow + k, &consts.m_texOffset[k].x, 1);
+            gx::Rows(GxSh_Vertex, ld::kOffsetRow + k, &consts.m_texOffset[k].x, 1);
         }
 
         if (!heightDrawn)

@@ -13,14 +13,8 @@ namespace wxl_modern_adt::native
 
     namespace
     {
-        namespace gx = layerdraw::gx;
-
         // The later layers laid over the first by their alpha.
-        void AlphaBlended()
-        {
-            gx::Set(GxRs_BlendingMode, GxBlend_Alpha);
-            gx::UpdateAlphaRef();
-        }
+        void AlphaBlended() { layerdraw::SetBlending(GxBlend_Alpha); }
     }
 
     void __cdecl CMapRenderChunk_RenderMultiPassPixelShader(CMapRenderChunk* renderChunk)

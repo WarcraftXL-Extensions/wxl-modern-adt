@@ -3,7 +3,8 @@
 // layer opaque, the later ones alpha blended over it, each reading its channel of the chunk's alpha texture and drawn at
 // its texture's scale; layers 4 to 7 laid over them, then no program and no texture left bound.
 
-#include "native/LayerDrawMultipass.hpp"
+#include "native/LayerDraw.hpp"
+#include "native/Natives.hpp"
 
 namespace wxl_modern_adt::native
 {
@@ -11,14 +12,14 @@ namespace wxl_modern_adt::native
 
     void __cdecl CMapRenderChunk_RenderMultiPassVertexPixelShader(CMapRenderChunk* renderChunk)
     {
-        multipass::BeginVertexProgram(renderChunk);
-        multipass::VertexProgramLayers(renderChunk, [renderChunk] {
+        layerdraw::BeginVertexProgram(renderChunk);
+        layerdraw::VertexProgramLayers(renderChunk, [renderChunk] {
             // The layers after the first: alpha blended, the later layers' pixel program, no specular light.
-            multipass::SetBlending(GxBlend_Alpha);
-            multipass::BindPixelProgram(0);
-            if (multipass::IsSpecular(renderChunk))
-                multipass::SetVertexProgram(renderChunk, false);
+            layerdraw::SetBlending(GxBlend_Alpha);
+            layerdraw::BindPixelProgram(0);
+            if (layerdraw::Specular(renderChunk))
+                layerdraw::SetVertexProgram(renderChunk, layerdraw::kProgramLayers, false);
         });
-        multipass::FinishVertexProgram(renderChunk);
+        layerdraw::FinishLayers(renderChunk, draw::Path::VertexProgram);
     }
 }

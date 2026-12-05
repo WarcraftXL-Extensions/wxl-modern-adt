@@ -23,16 +23,13 @@ namespace wxl_modern_adt::native
         C44Matrix layers, alpha;
         ld::TextureMatrices(self, layers, alpha);
 
-        gx::Set(GxRs_BlendingMode, GxBlend_Opaque);
-        gx::UpdateAlphaRef();
+        ld::SetBlending(GxBlend_Opaque);
         if (self->m_renderFlags & ld::kLightingRow)
             ld::LightingRow(self, count);
 
         for (uint32_t k = 0; k < count; ++k) {
             const CMapRenderChunkLayer& layer = self->m_layers[k];
-            CGxTex* const texture = gx::GxTex(layer.m_texture, 0);
-            gx::Bind(ld::TextureStage(k), texture);
-            gx::Wrap(texture);
+            ld::BindLayerTexture(ld::TextureStage(k), layer);
             if (k == 0 && specular) {
                 gx::Set(GxRs_TexGen0, GxTexGen_ReflectionMap);
                 gx::Set(GxRs_TextureShader0, 0);
@@ -40,7 +37,7 @@ namespace wxl_modern_adt::native
             }
             const EGxXform xform = ld::TextureTransform(k);
             gx::SetTop(xform, layers);
-            if (layer.m_flags & ld::kAnimated)
+            if (ld::Animated(layer))
                 ld::Animate(xform, layer.m_flags);
             const float factor = ld::LayerFactor(self, layer);
             if (factor != 1.0f)
