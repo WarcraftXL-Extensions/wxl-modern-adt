@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The natives' float results beside Wow.exe's own, bit for bit, on generated terrain: heights, facets, ground queries.
+// Float results beside Wow.exe's own, bit for bit, on generated terrain: the client's heights and facets with its hole
+// tests patched (the adapters keep its registers and leave the x87 alone), the native ground queries.
 
 #include "HoleFixture.hpp"
+#include "HolePatchFixture.hpp"
 #include "StockImage.hpp"
 #include "X87Fixture.hpp"
 #include "native/Natives.hpp"
@@ -10,6 +12,7 @@
 #include "wxl/offsets/CMapChunk.hpp"
 #include "wxl/offsets/WowClientDB.hpp"
 
+#include <array>
 #include <string>
 #include <vector>
 
@@ -48,26 +51,49 @@ namespace
 
     void Heights(bool sse)
     {
-        const auto mine = &native::CMap_GetHeightTerrain;
-        const auto theirs = reinterpret_cast<HeightFn>(off::CMap::GetHeightTerrain);
+        const auto fn = reinterpret_cast<HeightFn>(off::CMap::GetHeightTerrain);
         UseSse(sse);
         static Chunk c;
         c.LowRes(0);
         Rng rng{sse ? 11u : 12u};
         Tally tally{sse ? "GetHeightTerrain (SSE path)" : "GetHeightTerrain (plane path)"};
-        for (int i = 0; i < 20000; ++i)
+        // Sixteen queries a generated chunk, run by Wow.exe's own, then by the patched client.
+        struct Query
         {
-            if (i % 16 == 0)
-                Generate(rng, c);
-            const int row = rng.Int(0, 7), col = rng.Int(0, 7);
-            const C3Vector& t = c.chunk.m_topLeftCoords;
-            C3Vector pos{t.x - (row + rng.Uniform(0.0f, 1.0f)) * kCell, t.y - (col + rng.Uniform(0.0f, 1.0f)) * kCell, 0.0f};
-            const int32_t cellX = 8 * rng.Int(0, 15) + col, cellY = 8 * rng.Int(0, 15) + row;
-            float zMine = -1.0f, zTheirs = -1.0f;
-            const bool okTheirs = theirs(&c.chunk, pos, cellX, cellY, &zTheirs);
-            const bool okMine = mine(&c.chunk, pos, cellX, cellY, &zMine);
-            tally.Add(okMine == okTheirs && test::x87::Bits(zMine) == test::x87::Bits(zTheirs),
-                      Where(c) + ", pos " + Show(pos.x) + ", " + Show(pos.y) + ": Wow.exe " + Show(zTheirs) + ", native " + Show(zMine));
+            C3Vector pos;
+            int32_t cellX, cellY;
+        };
+        struct Height
+        {
+            bool ok;
+            float z;
+        };
+        for (int i = 0; i < 20000; i += 16)
+        {
+            Generate(rng, c);
+            std::array<Query, 16> queries;
+            for (Query& q : queries)
+            {
+                const int row = rng.Int(0, 7), col = rng.Int(0, 7);
+                const C3Vector& t = c.chunk.m_topLeftCoords;
+                q.pos = {t.x - (row + rng.Uniform(0.0f, 1.0f)) * kCell, t.y - (col + rng.Uniform(0.0f, 1.0f)) * kCell, 0.0f};
+                q.cellX = 8 * rng.Int(0, 15) + col, q.cellY = 8 * rng.Int(0, 15) + row;
+            }
+            const auto run = [&] {
+                std::array<Height, 16> out;
+                for (size_t k = 0; k < out.size(); ++k)
+                {
+                    C3Vector pos = queries[k].pos;
+                    out[k].z = -1.0f;
+                    out[k].ok = fn(&c.chunk, pos, queries[k].cellX, queries[k].cellY, &out[k].z);
+                }
+                return out;
+            };
+            const std::array<Height, 16> theirs = run(), patched = test::Patched(run);
+            for (size_t k = 0; k < queries.size(); ++k)
+                tally.Add(patched[k].ok == theirs[k].ok && test::x87::Bits(patched[k].z) == test::x87::Bits(theirs[k].z),
+                          Where(c) + ", pos " + Show(queries[k].pos.x) + ", " + Show(queries[k].pos.y) + ": Wow.exe " +
+                              Show(theirs[k].z) + ", patched " + Show(patched[k].z));
         }
         tally.Report();
     }
@@ -103,24 +129,24 @@ namespace
     }
 
     /// The first facet float whose bits differ, told with both values.
-    std::string FirstDiffering(const std::vector<uint8_t>& theirs, const std::vector<uint8_t>& mine)
+    std::string FirstDiffering(const std::vector<uint8_t>& theirs, const std::vector<uint8_t>& patched)
     {
-        if (theirs.size() != mine.size())
-            return std::to_string(theirs.size() / sizeof(CFacet)) + " facets, native " + std::to_string(mine.size() / sizeof(CFacet));
+        if (theirs.size() != patched.size())
+            return std::to_string(theirs.size() / sizeof(CFacet)) + " facets, patched " + std::to_string(patched.size() / sizeof(CFacet));
         for (size_t at = 0; at + 4 <= theirs.size(); at += 4)
-            if (std::memcmp(&theirs[at], &mine[at], 4))
+            if (std::memcmp(&theirs[at], &patched[at], 4))
             {
                 float a, b;
                 std::memcpy(&a, &theirs[at], 4);
-                std::memcpy(&b, &mine[at], 4);
+                std::memcpy(&b, &patched[at], 4);
                 return "facet " + std::to_string(at / sizeof(CFacet)) + " float " + std::to_string(at % sizeof(CFacet) / 4) +
-                       ": Wow.exe " + Show(a) + ", native " + Show(b);
+                       ": Wow.exe " + Show(a) + ", patched " + Show(b);
             }
         return {};
     }
 
     template <class Fn, class Volume>
-    void FacetCase(const char* name, Fn mine, Fn theirs, Volume* volume, bool sse)
+    void FacetCase(const char* name, Fn fn, Volume* volume, bool sse)
     {
         UseSse(sse);
         static Chunk c;
@@ -130,7 +156,8 @@ namespace
         for (int i = 0; i < 400; ++i)
         {
             Generate(rng, c);
-            const std::vector<uint8_t> a = FacetsOf(theirs, c, volume), b = FacetsOf(mine, c, volume);
+            const std::vector<uint8_t> a = FacetsOf(fn, c, volume);
+            const std::vector<uint8_t> b = test::Patched([&] { return FacetsOf(fn, c, volume); });
             tally.Add(!a.empty() && a == b, Where(c) + ", " + FirstDiffering(a, b));
         }
         tally.Report();
@@ -143,13 +170,11 @@ namespace
         CAaBox box{};
         box.b = {-40.0f, -40.0f, -1000.0f};
         box.t = {1.0f, 1.0f, 1000.0f};
-        FacetCase<BoxFn>("Intersect (box)", &native::CMapChunk_Intersect_007D8840,
-                         reinterpret_cast<BoxFn>(off::CMapChunk::Intersect_7D8840), &box, sse);
+        FacetCase("Intersect (box)", reinterpret_cast<BoxFn>(off::CMapChunk::Intersect_7D8840), &box, sse);
         CFrustum frustum{};
         frustum.planes[0].n = {1.0f, 0.0f, 0.0f};
         frustum.planes[0].d = 17.0f;
-        FacetCase<FrustumFn>("Intersect (frustum)", &native::CMapChunk_Intersect_007D8E00,
-                             reinterpret_cast<FrustumFn>(off::CMapChunk::Intersect_7D8E00), &frustum, sse);
+        FacetCase("Intersect (frustum)", reinterpret_cast<FrustumFn>(off::CMapChunk::Intersect_7D8E00), &frustum, sse);
     }
 
     // --- the ground type under a position ---
@@ -236,7 +261,6 @@ namespace
     }
 }
 
-void X87Culling();
 void X87Placements();
 
 int main(int argc, char** argv)
@@ -254,6 +278,7 @@ int main(int argc, char** argv)
         return test::Result();
     }
     test::Check(test::x87::WowExeFpu(), "the FPU at 53-bit precision, as Wow.exe's start-up sets it and its device keeps it");
+    test::Check(test::PatchHoles(false), "the client's six per-cell hole windows hold the bytes the patches expect");
     // The client's vertex grid and sub-cell corners, as its start-up builds them.
     reinterpret_cast<void(__cdecl*)()>(off::CMapChunk::InitializeVertexGrid)();
     auto* corners = reinterpret_cast<C3Vector*>(off::CMap::s_subchunkCoords);
@@ -268,7 +293,6 @@ int main(int argc, char** argv)
         FacetReaders(sse);
     }
     Queries();
-    X87Culling();
     X87Placements();
     return test::Result();
 }

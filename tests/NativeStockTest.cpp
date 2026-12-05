@@ -3,6 +3,7 @@
 
 #include "Check.hpp"
 #include "FakeNames.hpp"
+#include "HolePatchFixture.hpp"
 #include "StockImage.hpp"
 #include "bind/FileNames.hpp"
 #include "bind/LayerSide.hpp"
@@ -134,30 +135,35 @@ namespace
 
     // --- holes ---
 
-    void Holes()
+    /// The client's CreateIndices: its count, then its indices.
+    std::vector<uint16_t> Indices(CMapChunk& chunk)
     {
         using Fn = int16_t(__fastcall*)(CMapChunk*, void*, char*, int32_t);
-        const auto stockIndices = reinterpret_cast<Fn>(off::CMapChunk::CreateIndices);
+        uint16_t indices[768] = {};
+        const int16_t n = reinterpret_cast<Fn>(off::CMapChunk::CreateIndices)(&chunk, nullptr, reinterpret_cast<char*>(indices), 0);
+        std::vector<uint16_t> out{static_cast<uint16_t>(n)};
+        out.insert(out.end(), indices, indices + 768);
+        return out;
+    }
+
+    void Holes()
+    {
         SMChunk header{};
         CMapChunk chunk{};
         chunk.m_header = &header;
-        bool same = true;
+        bool same = test::PatchHoles(false);
         for (uint32_t holes = 0; holes < 0x10000 && same; holes += 0x111)
         {
             header.m_holes = static_cast<uint16_t>(holes);
-            uint16_t x[768] = {}, y[768] = {};
-            same = stockIndices(&chunk, nullptr, reinterpret_cast<char*>(x), 0) ==
-                       native::CMapChunk_CreateIndices(&chunk, nullptr, reinterpret_cast<char*>(y), 0) &&
-                   std::memcmp(x, y, sizeof x) == 0;
+            same = test::Patched([&] { return Indices(chunk); }) == Indices(chunk);
         }
-        Check(same, "CreateIndices without high-res holes: the same as Wow.exe's for 4x4 masks");
+        Check(same, "CreateIndices patched, without high-res holes: the same as Wow.exe's for 4x4 masks");
         header.m_flags = 0x10000;
         header.m_holes = 0;
         const uint8_t rows[8] = {0x01, 0, 0, 0x80, 0, 0, 0, 0xFF};
         std::memcpy(reinterpret_cast<uint8_t*>(&header) + 0x14, rows, sizeof rows);
-        uint16_t z[768] = {};
-        const int16_t n = native::CMapChunk_CreateIndices(&chunk, nullptr, reinterpret_cast<char*>(z), 0);
-        Check(n == (64 - 10) * 12, "CreateIndices with 8x8 holes: 10 cells left out, each of its own");
+        const std::vector<uint16_t> holed = test::Patched([&] { return Indices(chunk); });
+        Check(holed[0] == (64 - 10) * 12, "CreateIndices patched, with 8x8 holes: 10 cells left out, each of its own");
     }
 
     // --- the map file ---

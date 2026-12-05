@@ -59,20 +59,7 @@ namespace wxl_modern_adt::native
     // A tile's map object placement (MODF, wrap), its scale kept for the map object extension.
     client::CMapObjDef* __cdecl CMap_CreateMapObjDef(char* fileName, client::SMMapObjDef* def, client::C3Vector* center, bool cached);
 
-    // The readers of a chunk's holes.
-    int16_t __fastcall CMapChunk_CreateIndices(client::CMapChunk* self, void* edx, char* buf, int32_t baseVertex);
-    int32_t __fastcall CMapChunk_Intersect_007D8730(client::CMapChunk* self, void* edx, int32_t subX, int32_t subY,
-                                                    const client::C3Ray& ray, float* t);
-    void __fastcall CMapChunk_Intersect_007D8840(client::CMapChunk* self, void* edx, client::CiRect* rect, client::CAaBox* box,
-                                                 client::TSGrowableArray_CFacet* facets);
-    void __fastcall CMapChunk_Intersect_007D8E00(client::CMapChunk* self, void* edx, client::CiRect* rect,
-                                                 const client::CFrustum* frustum, client::TSGrowableArray_CFacet* facets);
-    bool __cdecl CMap_GetTriSubchunk(client::CMapChunk* chunk, const client::CiRect* rect, const client::CAaBox* box);
-    bool __cdecl CMap_GetHeightTerrain(client::CMapChunk* chunk, client::C3Vector& pos, int32_t cellX, int32_t cellY,
-                                       float* outHeight);
-    void __fastcall CMapChunk_ClipBufferUpdate(client::CMapChunk* self, void* edx);
-    void __cdecl CWorldScene_UpdateOcclusion(client::CSortEntry* entry);
-    void __cdecl CWorldScene_CullChunks(client::CSortEntry* entry, uint32_t index);
+    // The ground type under a position: it reads a chunk's 8x8 holes and its layers.
     bool __cdecl CMap_QueryGroundTypeTerrain(client::C3Vector* pos, uint32_t* groundType);
 
     // A chunk's liquids from its tile's instances (MH2O).

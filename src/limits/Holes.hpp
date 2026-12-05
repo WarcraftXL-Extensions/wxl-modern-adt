@@ -31,28 +31,25 @@ namespace wxl_modern_adt::limits
         return (lowRes & holeMask[(row / 2) * 4 + (col / 2)]) != 0;
     }
 
-    /// Whether any cell of the chunk is a hole (the client's holed chunk: drawn, but hiding nothing behind it).
-    inline bool AnyHole(const void* header, uint32_t flags, uint32_t lowRes)
-    {
-        if (flags & kHighResHoles)
-            return HighResHoles(header) != 0;
-        return lowRes != 0;
-    }
+    /// The four cells of 2x2 block `block` (row-major over 4x4 blocks) among the 64 high-res bits.
+    constexpr uint64_t BlockCells(int block) { return uint64_t{0x303} << (block / 4 * 16 + block % 4 * 2); }
 
-    /// Whether every cell of the chunk is a hole (the client draws nothing of it).
-    inline bool AllHoles(const void* header, uint32_t flags, uint32_t lowRes)
+    /// The client's 4x4 word standing for 64 high-res bits: bit `block` (the order of the client's bit table) set when
+    /// any cell of that 2x2 block is a hole, so the word is nonzero exactly when any cell is a hole. All 16 bits stay set
+    /// only when all 64 cells are holes: else the bit of the first block holding a solid cell is cleared.
+    inline uint16_t LowResSummary(uint64_t bits)
     {
-        if (flags & kHighResHoles)
-            return HighResHoles(header) == ~uint64_t{0};
-        return lowRes == kAllLowResHoles;
-    }
-
-    /// The holes word for a callee that only asks whether there is any hole: the client's 4x4 mask as it is,
-    /// else 1 when any 8x8 cell is a hole.
-    inline uint32_t AnyHoleWord(const void* header, uint32_t flags, uint32_t lowRes)
-    {
-        if (flags & kHighResHoles)
-            return HighResHoles(header) != 0;
-        return lowRes;
+        uint32_t word = 0;
+        for (int block = 0; block < 16; ++block)
+            if (bits & BlockCells(block))
+                word |= 1u << block;
+        if (word == kAllLowResHoles && bits != ~uint64_t{0})
+            for (int block = 0; block < 16; ++block)
+                if ((bits & BlockCells(block)) != BlockCells(block))
+                {
+                    word &= ~(1u << block);
+                    break;
+                }
+        return static_cast<uint16_t>(word);
     }
 }

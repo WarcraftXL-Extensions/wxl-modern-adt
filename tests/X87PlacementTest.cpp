@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The natives' float results beside Wow.exe's own, bit for bit: a chunk's distance bucket, placements' bounds.
+// The natives' float results beside Wow.exe's own, bit for bit: placements' bounds.
 
 #include "HoleFixture.hpp"
 #include "MapObjReference.hpp"
@@ -10,15 +10,10 @@
 #include "native/Natives.hpp"
 
 #include "wxl/formats/Chunks.hpp"
-#include "wxl/offsets/CFrustum.hpp"
 #include "wxl/offsets/CMap.hpp"
 #include "wxl/offsets/CMapChunk.hpp"
 #include "wxl/offsets/CMapObj.hpp"
 #include "wxl/offsets/CMapRenderChunk.hpp"
-#include "wxl/offsets/CWorld.hpp"
-#include "wxl/offsets/CWorldOcclusion.hpp"
-#include "wxl/offsets/CWorldScene.hpp"
-#include "wxl/offsets/CWorldView.hpp"
 #include "wxl/offsets/TSHashTable.hpp"
 #include "wxl/offsets/TSList.hpp"
 #include "wxl/offsets/World.hpp"
@@ -38,7 +33,6 @@ namespace
     using test::Chunk;
     using test::x87::Rng;
     using test::x87::Show;
-    using test::x87::Steps;
     using test::x87::Tally;
 
     void Stubs(std::initializer_list<std::pair<uintptr_t, const void*>> list)
@@ -50,92 +44,6 @@ namespace
     {
         for (uintptr_t at : list)
             stock::Unstub(at);
-    }
-
-    // --- a solid chunk's distance bucket (Wow.exe's own distance to the camera plane) ---
-
-    Chunk g_chunk;
-    C3Vector g_corner;
-
-    uint32_t __fastcall FakeFrustumCull(void*, void*, const CAaBox*) { return 1; }
-    uint32_t __cdecl FakeQueryVolumes(CAaSphere*) { return 0; }
-    uint32_t __cdecl FakeQueryBuffer(CAaBox*, uint8_t) { return 0; }
-    void __cdecl FakeCullDoodads(void*, uint8_t) {}
-    int16_t __cdecl FakeFadeLevel(float) { return 0; }
-    void __fastcall FakeRenderPrep(CMapChunk*, void*) {}
-    void __fastcall FakeVertexPosition(CMapChunk*, void*, int32_t, C3Vector* out) { *out = g_corner; }
-
-    template <class List>
-    void Empty(List& list, ptrdiff_t linkOffset)
-    {
-        list.m_linkoffset = linkOffset;
-        list.m_terminator.m_prevLink = &list.m_terminator;
-        list.m_terminator.m_next =
-            reinterpret_cast<decltype(list.m_terminator.m_next)>(reinterpret_cast<uintptr_t>(&list.m_terminator) | 1);
-    }
-
-    /// The distance bucket CullChunks links the chunk into, -1 for none.
-    int BucketOf(void(__cdecl* fn)(CSortEntry*, uint32_t))
-    {
-        auto& table = *reinterpret_cast<CSortTable*>(off::CWorldScene::sortTable);
-        const ptrdiff_t link = reinterpret_cast<uint8_t*>(&g_chunk.chunk.m_sortListLink) - reinterpret_cast<uint8_t*>(&g_chunk.chunk);
-        for (CSortEntry& e : table.m_table)
-            Empty(e.m_holedChunkList, link);
-        static CSortEntry entry;
-        std::memset(&entry, 0, sizeof entry);
-        Empty(entry.m_mapChunkList, link);
-        Empty(entry.m_holedChunkList, link);
-        Empty(entry.m_occluderList, 0);
-        TSLink_CMapChunk* tail = entry.m_mapChunkList.m_terminator.m_prevLink;
-        g_chunk.chunk.m_sortListLink = {tail, tail->m_next};
-        tail->m_next = &g_chunk.chunk;
-        entry.m_mapChunkList.m_terminator.m_prevLink = &g_chunk.chunk.m_sortListLink;
-        fn(&entry, 5);
-        for (int k = 0; k < 64; ++k)
-            if (table.m_table[k].m_holedChunkList.m_terminator.m_prevLink != &table.m_table[k].m_holedChunkList.m_terminator)
-                return k;
-        return -1;
-    }
-
-    void Culling()
-    {
-        const auto theirs = reinterpret_cast<void(__cdecl*)(CSortEntry*, uint32_t)>(off::CWorldScene::CullChunks);
-        Stubs({{off::CFrustum::Cull, reinterpret_cast<const void*>(&FakeFrustumCull)},
-               {off::CWorldOcclusion::QueryVolumes, reinterpret_cast<const void*>(&FakeQueryVolumes)},
-               {off::CWorldOcclusion::QueryBuffer_78FDC0, reinterpret_cast<const void*>(&FakeQueryBuffer)},
-               {off::CWorldScene::CullDoodadsExterior, reinterpret_cast<const void*>(&FakeCullDoodads)},
-               {off::CWorldView::GetFadeLevelForDistance, reinterpret_cast<const void*>(&FakeFadeLevel)},
-               {off::CMapChunk::RenderPrep, reinterpret_cast<const void*>(&FakeRenderPrep)},
-               {off::CMapChunk::GetVertexPosition, reinterpret_cast<const void*>(&FakeVertexPosition)}});
-        *reinterpret_cast<uint32_t*>(off::CWorld::enables) |= Enable_Culling;
-        g_chunk.LowRes(0);
-        g_chunk.chunk.m_renderChunk = nullptr;
-        auto* plane = reinterpret_cast<float*>(off::CWorldScene::camPlaneXY);
-        Rng rng{41};
-        Tally tally{"CullChunks (distance bucket)"};
-        for (int i = 0; i < 40000; ++i)
-        {
-            plane[0] = rng.Uniform(-1.0f, 1.0f);
-            plane[1] = rng.Uniform(-1.0f, 1.0f);
-            plane[2] = rng.Uniform(-0.2f, 0.2f);
-            plane[3] = rng.Uniform(-500.0f, 500.0f);
-            g_corner = {rng.Uniform(-17066.0f, 17066.0f), rng.Uniform(-17066.0f, 17066.0f), rng.Uniform(-500.0f, 500.0f)};
-            // Most cases a few floats from a bucket's edge (distance x 0.03 whole), the others anywhere.
-            if (i % 4 && std::fabs(plane[0]) > 0.05f)
-            {
-                const double target = rng.Int(0, 66) / static_cast<double>(0.029999999f);
-                const double rest = g_corner.y * static_cast<double>(plane[1]) + g_corner.z * static_cast<double>(plane[2]) + plane[3];
-                g_corner.x = Steps(static_cast<float>((target - rest) / plane[0]), rng.Int(-3, 3));
-            }
-            const int a = BucketOf(theirs), b = BucketOf(&native::CWorldScene_CullChunks);
-            tally.Add(a == b, "corner " + Show(g_corner.x) + ", " + Show(g_corner.y) + ", " + Show(g_corner.z) + " plane " +
-                                  Show(plane[0]) + ", " + Show(plane[1]) + ", " + Show(plane[2]) + ", " + Show(plane[3]) +
-                                  ": Wow.exe bucket " + std::to_string(a) + ", native " + std::to_string(b));
-        }
-        tally.Report();
-        Unstubs({off::CFrustum::Cull, off::CWorldOcclusion::QueryVolumes, off::CWorldOcclusion::QueryBuffer_78FDC0,
-                 off::CWorldScene::CullDoodadsExterior, off::CWorldView::GetFadeLevelForDistance, off::CMapChunk::RenderPrep,
-                 off::CMapChunk::GetVertexPosition});
     }
 
     // --- the global WMO of a map file (Wow.exe's own matrices) ---
@@ -272,6 +180,7 @@ namespace
 
     // --- a destructible building's proxy sphere ---
 
+    Chunk g_chunk;
     CAaSphere g_proxy;
     int g_proxies;
 
@@ -316,8 +225,6 @@ namespace
         Unstubs({off::TSHashTable_CMapObjDef_HASHKEY_NONE::Ptr, off::World::FindOrCreateDestructibleProxy, off::SysMsgPrintf});
     }
 }
-
-void X87Culling() { Culling(); }
 
 void X87Placements()
 {

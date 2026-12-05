@@ -14,6 +14,7 @@
 #include "draw/Programs.hpp"
 #include "native/FarCreate.hpp"
 #include "native/FarHorizon.hpp"
+#include "native/HolePatches.hpp"
 #include "native/MapObjDefs.hpp"
 #include "native/Natives.hpp"
 #include "native/Originals.hpp"
@@ -27,6 +28,7 @@
 
 #include "wxl/Hook.hpp"
 #include "wxl/Log.hpp"
+#include "wxl/Patch.hpp"
 #include "wxl/offsets/CDetailDoodadData.hpp"
 #include "wxl/offsets/CMap.hpp"
 #include "wxl/offsets/CMapArea.hpp"
@@ -37,6 +39,8 @@
 #include "wxl/offsets/CWorldScene.hpp"
 #include "wxl/offsets/Liquid.hpp"
 #include "wxl/offsets/free/L.hpp"
+
+#include <span>
 
 namespace wxl_modern_adt
 {
@@ -173,15 +177,6 @@ namespace wxl_modern_adt
         wxl::Hook<decltype(&native::CMapRenderChunk_CreateShaderTexture)> g_createShaderTexture;
         wxl::Hook<decltype(&native::CMapChunk_CanMergeChunkLayers_entry)> g_canMergeLayers;
         wxl::Hook<decltype(&native::CMapChunk_LoadDetailDoodadModels)> g_detailModels;
-        wxl::Hook<decltype(&native::CMapChunk_CreateIndices)> g_createIndices;
-        wxl::Hook<decltype(&native::CMapChunk_Intersect_007D8730)> g_intersectRay;
-        wxl::Hook<decltype(&native::CMapChunk_Intersect_007D8840)> g_intersectBox;
-        wxl::Hook<decltype(&native::CMapChunk_Intersect_007D8E00)> g_intersectFrustum;
-        wxl::Hook<decltype(&native::CMap_GetTriSubchunk)> g_getTriSubchunk;
-        wxl::Hook<decltype(&native::CMap_GetHeightTerrain)> g_getHeightTerrain;
-        wxl::Hook<decltype(&native::CMapChunk_ClipBufferUpdate)> g_clipBufferUpdate;
-        wxl::Hook<decltype(&native::CWorldScene_UpdateOcclusion)> g_updateOcclusion;
-        wxl::Hook<decltype(&native::CWorldScene_CullChunks)> g_cullChunks;
         wxl::Hook<decltype(&native::CMap_QueryGroundTypeTerrain)> g_queryGroundType;
         wxl::Hook<decltype(&native::CMapChunk_CreateLiquids)> g_createLiquids;
         wxl::Hook<decltype(&native::Liquid_CMaterialBank_GetMaterial)> g_getMaterial;
@@ -220,6 +215,31 @@ namespace wxl_modern_adt
             if (!Replace(hook, name, address, with))
                 return false;
             original = hook.Original();
+            return true;
+        }
+
+        /// The client's six per-cell hole tests patched all together or not at all: a window whose bytes are not the
+        /// expected ones (another build, another party's patch) leaves every test on the client's 4x4 word.
+        bool PatchHoles()
+        {
+            using native::holes::Site;
+            const auto sites = native::holes::Sites();
+            // The core checks each window's expected bytes as it writes it; a refusal gives back the windows before it.
+            for (size_t i = 0; i < sites.size(); ++i)
+            {
+                const Site& site = sites[i];
+                const wxl::Result<void> patched = wxl::Patch(site.name, site.address, std::span<const uint8_t>(site.expected),
+                                                             std::span<const uint8_t>(site.detour));
+                if (patched)
+                    continue;
+                wxl::Log::Warn("{}: not patched ({}); no hole test patched, the client keeps its 4x4 holes", site.name,
+                               patched.Message());
+                // The windows already written are given their own bytes back.
+                while (i--)
+                    (void)wxl::Patch(sites[i].name, sites[i].address, std::span<const uint8_t>(sites[i].detour),
+                                     std::span<const uint8_t>(sites[i].expected));
+                return false;
+            }
             return true;
         }
     }
@@ -330,23 +350,11 @@ namespace wxl_modern_adt
             Wrap(g_allocShaderTexture, "CMapRenderChunk::AllocShaderTexture", off::CMapRenderChunk::AllocShaderTexture,
                  &native::CMapRenderChunk_AllocShaderTexture, native::g_original.allocShaderTexture);
         {
-            // Every reader of a chunk's holes: drawing, collision, height, occlusion and culling.
-            Replace(g_createIndices, "CMapChunk::CreateIndices", off::CMapChunk::CreateIndices,
-                    &native::CMapChunk_CreateIndices);
-            Replace(g_intersectRay, "CMapChunk::Intersect (ray)", off::CMapChunk::Intersect,
-                    &native::CMapChunk_Intersect_007D8730);
-            Replace(g_intersectBox, "CMapChunk::Intersect (box)", off::CMapChunk::Intersect_7D8840,
-                    &native::CMapChunk_Intersect_007D8840);
-            Replace(g_intersectFrustum, "CMapChunk::Intersect (frustum)", off::CMapChunk::Intersect_7D8E00,
-                    &native::CMapChunk_Intersect_007D8E00);
-            Replace(g_getTriSubchunk, "CMap::GetTriSubchunk", off::CMap::GetTriSubchunk, &native::CMap_GetTriSubchunk);
-            Replace(g_getHeightTerrain, "CMap::GetHeightTerrain", off::CMap::GetHeightTerrain,
-                    &native::CMap_GetHeightTerrain);
-            Replace(g_clipBufferUpdate, "CMapChunk::ClipBufferUpdate", off::CMapChunk::ClipBufferUpdate,
-                    &native::CMapChunk_ClipBufferUpdate);
-            Replace(g_updateOcclusion, "CWorldScene::UpdateOcclusion", off::CWorldScene::UpdateOcclusion,
-                    &native::CWorldScene_UpdateOcclusion);
-            Replace(g_cullChunks, "CWorldScene::CullChunks", off::CWorldScene::CullChunks, &native::CWorldScene_CullChunks);
+            // Every reader of a chunk's holes: the per-cell tests of drawing, collision and height patched in place; the
+            // whole-chunk tests of occlusion and culling read the 4x4 summary the chunk wrap writes after m_header.
+            PatchHoles();
+            if (!g_chunkChunks)
+                wxl::Log::Warn("CMapChunk::ProcessIffChunks not wrapped: occlusion and culling read the files' own 4x4 holes word");
         }
         // The ground query reads holes and layers.
         native::g_groundQuery = {true, true};

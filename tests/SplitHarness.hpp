@@ -4,6 +4,7 @@
 #pragma once
 
 #include "FakeClient.hpp"
+#include "HolePatchFixture.hpp"
 #include "bind/ChunkLayers.hpp"
 #include "client/Types.hpp"
 #include "native/Natives.hpp"
@@ -168,8 +169,12 @@ namespace harness
         v.layers = Bytes(chunk.m_layers, v.layerCount * sizeof(SMLayer));
         v.alpha = Bytes(chunk.m_additionalShadowmap, v.layerCount > 1 ? (v.layerCount - 1) * 2048 : 0);
         v.shadow = Bytes(chunk.m_shadowMap, 512);
+        // The client's CreateIndices with its hole test patched (8x8 holes).
+        using CreateIndices = int16_t(__fastcall*)(CMapChunk*, void*, char*, int32_t);
         uint16_t indices[768] = {};
-        const int16_t n = native::CMapChunk_CreateIndices(&chunk, nullptr, reinterpret_cast<char*>(indices), 0);
+        const int16_t n = test::Patched([&] {
+            return reinterpret_cast<CreateIndices>(off::CMapChunk::CreateIndices)(&chunk, nullptr, reinterpret_cast<char*>(indices), 0);
+        });
         v.indices = Bytes(indices, static_cast<size_t>(n) * 2);
         g_made.clear();
         refs(&chunk, nullptr, area, reinterpret_cast<uint32_t*>(chunk.m_mcrfPtr), chunk.m_header->m_nDoodadRefs, chunk.m_header->m_nMapObjRefs);

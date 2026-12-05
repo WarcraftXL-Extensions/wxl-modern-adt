@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The native readers of a cell's holes beside Wow.exe's own: the same on 4x4 masks, each 8x8 hole its own cell.
+// The client's readers of a cell's holes, patched, beside Wow.exe's own: the same on 4x4 masks, each 8x8 hole its own cell.
 
 #include "Check.hpp"
 #include "HoleFixture.hpp"
+#include "HolePatchFixture.hpp"
 #include "StockImage.hpp"
-#include "native/Natives.hpp"
 
 #include "wxl/offsets/CMap.hpp"
 #include "wxl/offsets/CMapChunk.hpp"
 #include "wxl/offsets/World.hpp"
 #include "wxl/offsets/WowClientDB.hpp"
 
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -21,12 +22,12 @@ namespace
 {
     namespace stock = wxl::stock;
     namespace off = wxl::offsets;
-    namespace native = wxl_modern_adt::native;
     using namespace wxl_modern_adt::client;
     using test::Check;
     using test::Chunk;
     using test::kCell;
     using test::kHighRes;
+    using test::Patched;
 
     /// Runs `same(chunk)` over 4x4 masks (every 0x111th), true when each run agreed.
     template <class F>
@@ -52,43 +53,41 @@ namespace
         bool operator==(const Hit&) const = default;
     };
 
-    Hit Ray(RayFn fn, Chunk& c, int row, int col)
+    /// A ray down through each cell (row * 8 + col).
+    std::array<Hit, 64> RayCells(Chunk& c)
     {
-        C3Ray ray{};
-        ray.origin = {-(row + 0.3f) * kCell, -(col + 0.6f) * kCell, 100.0f};
-        ray.dir = {0.0f, 0.0f, -1.0f};
-        float t = 1e30f;
-        const int32_t hit = fn(&c.chunk, nullptr, col, row, ray, &t);
-        return {hit, t};
+        const auto fn = reinterpret_cast<RayFn>(off::CMapChunk::Intersect);
+        std::array<Hit, 64> hits{};
+        for (int row = 0; row < 8; ++row)
+            for (int col = 0; col < 8; ++col)
+            {
+                C3Ray ray{};
+                ray.origin = {-(row + 0.3f) * kCell, -(col + 0.6f) * kCell, 100.0f};
+                ray.dir = {0.0f, 0.0f, -1.0f};
+                float t = 1e30f;
+                const int32_t hit = fn(&c.chunk, nullptr, col, row, ray, &t);
+                hits[row * 8 + col] = {hit, t};
+            }
+        return hits;
     }
 
     void Rays()
     {
-        const auto mine = &native::CMapChunk_Intersect_007D8730;
-        const auto theirs = reinterpret_cast<RayFn>(off::CMapChunk::Intersect);
         static Chunk c;
-        Hit clear[8][8];
-        int hits = 0;
         c.LowRes(0);
-        for (int row = 0; row < 8; ++row)
-            for (int col = 0; col < 8; ++col)
-                hits += (clear[row][col] = Ray(theirs, c, row, col)).hit != 0;
+        const std::array<Hit, 64> clear = RayCells(c);
+        int hits = 0;
+        for (const Hit& h : clear)
+            hits += h.hit != 0;
         Check(hits == 64, "Intersect (ray), Wow.exe's own: every cell of a solid chunk is hit");
-        Check(OverMasks(c, [&] {
-                  for (int row = 0; row < 8; ++row)
-                      for (int col = 0; col < 8; ++col)
-                          if (!(Ray(mine, c, row, col) == Ray(theirs, c, row, col)))
-                              return false;
-                  return true;
-              }),
-              "Intersect (ray) without high-res holes: the same as Wow.exe's for 4x4 masks, every cell");
+        Check(OverMasks(c, [&] { return Patched([&] { return RayCells(c); }) == RayCells(c); }),
+              "Intersect (ray) patched, without high-res holes: the same as Wow.exe's for 4x4 masks, every cell");
         c.HighRes(kHighRes, 0x0001);
+        const std::array<Hit, 64> holed = Patched([&] { return RayCells(c); });
         bool same = true;
-        for (int row = 0; row < 8; ++row)
-            for (int col = 0; col < 8; ++col)
-                same &= Chunk::Bit(kHighRes, row, col) ? Ray(mine, c, row, col).hit == 0
-                                                       : Ray(mine, c, row, col) == clear[row][col];
-        Check(same, "Intersect (ray) with 8x8 holes: each hole cell missed, every other hit as on a solid chunk");
+        for (int cell = 0; cell < 64; ++cell)
+            same &= Chunk::Bit(kHighRes, cell / 8, cell % 8) ? holed[cell].hit == 0 : holed[cell] == clear[cell];
+        Check(same, "Intersect (ray) patched, with 8x8 holes: each hole cell missed, every other hit as on a solid chunk");
     }
 
     // --- the facets of the cells in a box or a frustum ---
@@ -124,40 +123,44 @@ namespace
         return f.Bytes();
     }
 
-    /// Native vs Wow.exe's own over the whole chunk and each cell, then the 8x8 rule cell by cell and whole.
+    /// The facets of each cell alone (row * 8 + col), then of the whole chunk (64), then of a rect of a few cells (65).
     template <class Fn, class Volume>
-    void FacetCase(Fn mine, Fn theirs, Volume* volume, const char* name)
+    std::vector<std::vector<uint8_t>> FacetCells(Fn fn, Chunk& c, Volume* volume)
+    {
+        std::vector<std::vector<uint8_t>> out;
+        for (int row = 0; row < 8; ++row)
+            for (int col = 0; col < 8; ++col)
+                out.push_back(FacetsOf(fn, c, CiRect{row, col, row, col}, volume));
+        out.push_back(FacetsOf(fn, c, CiRect{0, 0, 7, 7}, volume));
+        out.push_back(FacetsOf(fn, c, CiRect{2, 5, 4, 6}, volume));
+        return out;
+    }
+
+    /// Patched vs Wow.exe's own over each cell, the whole chunk and a rect, then the 8x8 rule cell by cell and whole.
+    template <class Fn, class Volume>
+    void FacetCase(Fn fn, Volume* volume, const char* name)
     {
         static Chunk c;
-        const CiRect whole{0, 0, 7, 7};
-        std::vector<uint8_t> clear[8][8];
-        std::vector<uint8_t> clearAll;
         c.LowRes(0);
-        for (int row = 0; row < 8; ++row)
-            for (int col = 0; col < 8; ++col)
-                clear[row][col] = FacetsOf(theirs, c, CiRect{row, col, row, col}, volume);
-        const size_t solid = FacetsOf(theirs, c, whole, volume).size() / sizeof(CFacet);
+        const std::vector<std::vector<uint8_t>> clear = FacetCells(fn, c, volume);
         std::string what = std::string(name) + ", Wow.exe's own: facets on a solid chunk";
-        Check(solid > 0, what.c_str());
-        what = std::string(name) + " without high-res holes: the same facets as Wow.exe's for 4x4 masks";
-        Check(OverMasks(c, [&] { return FacetsOf(mine, c, whole, volume) == FacetsOf(theirs, c, whole, volume) &&
-                                        FacetsOf(mine, c, CiRect{2, 5, 4, 6}, volume) ==
-                                            FacetsOf(theirs, c, CiRect{2, 5, 4, 6}, volume); }),
+        Check(!clear[64].empty(), what.c_str());
+        what = std::string(name) + " patched, without high-res holes: the same facets as Wow.exe's for 4x4 masks";
+        Check(OverMasks(c, [&] { return Patched([&] { return FacetCells(fn, c, volume); }) == FacetCells(fn, c, volume); }),
               what.c_str());
         c.HighRes(kHighRes, 0x0001);
+        const std::vector<std::vector<uint8_t>> holed = Patched([&] { return FacetCells(fn, c, volume); });
         bool same = true;
         std::vector<uint8_t> expected;
-        for (int row = 0; row < 8; ++row)
-            for (int col = 0; col < 8; ++col)
-            {
-                const bool hole = Chunk::Bit(kHighRes, row, col);
-                same &= FacetsOf(mine, c, CiRect{row, col, row, col}, volume) ==
-                        (hole ? std::vector<uint8_t>{} : clear[row][col]);
-                if (!hole)
-                    expected.insert(expected.end(), clear[row][col].begin(), clear[row][col].end());
-            }
-        same &= FacetsOf(mine, c, whole, volume) == expected;
-        what = std::string(name) + " with 8x8 holes: no facet in a hole cell, the others as on a solid chunk";
+        for (int cell = 0; cell < 64; ++cell)
+        {
+            const bool hole = Chunk::Bit(kHighRes, cell / 8, cell % 8);
+            same &= holed[cell] == (hole ? std::vector<uint8_t>{} : clear[cell]);
+            if (!hole)
+                expected.insert(expected.end(), clear[cell].begin(), clear[cell].end());
+        }
+        same &= holed[64] == expected;
+        what = std::string(name) + " patched, with 8x8 holes: no facet in a hole cell, the others as on a solid chunk";
         Check(same, what.c_str());
     }
 
@@ -166,16 +169,13 @@ namespace
         CAaBox box{};
         box.b = {-40.0f, -40.0f, -100.0f};
         box.t = {1.0f, 1.0f, 100.0f};
-        FacetCase<BoxFn>(&native::CMapChunk_Intersect_007D8840, reinterpret_cast<BoxFn>(off::CMapChunk::Intersect_7D8840),
-                         &box, "Intersect (box)");
+        FacetCase(reinterpret_cast<BoxFn>(off::CMapChunk::Intersect_7D8840), &box, "Intersect (box)");
         box.b = {-17.0f, -40.0f, -100.0f};
-        FacetCase<BoxFn>(&native::CMapChunk_Intersect_007D8840, reinterpret_cast<BoxFn>(off::CMapChunk::Intersect_7D8840),
-                         &box, "Intersect (half box)");
+        FacetCase(reinterpret_cast<BoxFn>(off::CMapChunk::Intersect_7D8840), &box, "Intersect (half box)");
         CFrustum frustum{};
         frustum.planes[0].n = {1.0f, 0.0f, 0.0f};
         frustum.planes[0].d = 17.0f;
-        FacetCase<FrustumFn>(&native::CMapChunk_Intersect_007D8E00,
-                             reinterpret_cast<FrustumFn>(off::CMapChunk::Intersect_7D8E00), &frustum, "Intersect (frustum)");
+        FacetCase(reinterpret_cast<FrustumFn>(off::CMapChunk::Intersect_7D8E00), &frustum, "Intersect (frustum)");
     }
 
     // --- the triangles of the cells in a box ---
@@ -194,8 +194,9 @@ namespace
         }
     };
 
-    Tris TrisOf(TriFn fn, Chunk& c, CiRect rect, const CAaBox& box)
+    Tris TrisOf(Chunk& c, CiRect rect, const CAaBox& box)
     {
+        const auto fn = reinterpret_cast<TriFn>(off::CMap::GetTriSubchunk);
         namespace tri = off::World::TriData;
         *reinterpret_cast<uint32_t*>(tri::nBatches) = 0;
         *reinterpret_cast<uint32_t*>(tri::indexCursor) = 0;
@@ -213,33 +214,38 @@ namespace
         return out;
     }
 
+    /// The triangles of the whole chunk, of a rect of a few cells, then of each cell alone (2 + row * 8 + col).
+    std::vector<Tris> TriCells(Chunk& c, const CAaBox& box)
+    {
+        std::vector<Tris> out{TrisOf(c, CiRect{0, 0, 7, 7}, box), TrisOf(c, CiRect{1, 3, 6, 4}, box)};
+        for (int row = 0; row < 8; ++row)
+            for (int col = 0; col < 8; ++col)
+                out.push_back(TrisOf(c, CiRect{row, col, row, col}, box));
+        return out;
+    }
+
     void Triangles()
     {
-        const auto mine = &native::CMap_GetTriSubchunk;
-        const auto theirs = reinterpret_cast<TriFn>(off::CMap::GetTriSubchunk);
         static Chunk c;
         CAaBox box{};
         box.b = {-40.0f, -40.0f, -100.0f};
         box.t = {1.0f, 1.0f, 100.0f};
-        const CiRect whole{0, 0, 7, 7};
         c.LowRes(0);
-        const Tris clear = TrisOf(theirs, c, whole, box);
+        const Tris clear = TrisOf(c, CiRect{0, 0, 7, 7}, box);
         Check(clear.found && clear.indices.size() == 64 * 12, "GetTriSubchunk, Wow.exe's own: 4 triangles a cell on a solid chunk");
-        Check(OverMasks(c, [&] { return TrisOf(mine, c, whole, box) == TrisOf(theirs, c, whole, box) &&
-                                        TrisOf(mine, c, CiRect{1, 3, 6, 4}, box) == TrisOf(theirs, c, CiRect{1, 3, 6, 4}, box); }),
-              "GetTriSubchunk without high-res holes: the same batch and indices as Wow.exe's for 4x4 masks");
+        Check(OverMasks(c, [&] { return Patched([&] { return TriCells(c, box); }) == TriCells(c, box); }),
+              "GetTriSubchunk patched, without high-res holes: the same batch and indices as Wow.exe's for 4x4 masks");
         c.HighRes(kHighRes, 0x0001);
         std::vector<uint16_t> expected;
         for (int cell = 0; cell < 64; ++cell)
             if (!Chunk::Bit(kHighRes, cell / 8, cell % 8))
                 expected.insert(expected.end(), clear.indices.begin() + cell * 12, clear.indices.begin() + cell * 12 + 12);
-        const Tris holed = TrisOf(mine, c, whole, box);
+        const std::vector<Tris> holed = Patched([&] { return TriCells(c, box); });
         bool cells = true;
-        for (int row = 0; row < 8; ++row)
-            for (int col = 0; col < 8; ++col)
-                cells &= TrisOf(mine, c, CiRect{row, col, row, col}, box).found != Chunk::Bit(kHighRes, row, col);
-        Check(holed.found && holed.indices == expected && cells,
-              "GetTriSubchunk with 8x8 holes: the triangles of every cell but the holes, none found in a hole alone");
+        for (int cell = 0; cell < 64; ++cell)
+            cells &= holed[2 + cell].found != Chunk::Bit(kHighRes, cell / 8, cell % 8);
+        Check(holed[0].found && holed[0].indices == expected && cells,
+              "GetTriSubchunk patched, with 8x8 holes: the triangles of every cell but the holes, none found in a hole alone");
     }
 
     // --- the ground height in one cell ---
@@ -252,41 +258,39 @@ namespace
         bool operator==(const Height& o) const { return ok == o.ok && (!ok || std::fabs(z - o.z) <= 1e-3f); }
     };
 
-    Height HeightOf(HeightFn fn, Chunk& c, int row, int col)
+    /// The height in each cell (row * 8 + col).
+    std::array<Height, 64> HeightCells(Chunk& c)
     {
-        C3Vector pos{c.chunk.m_topLeftCoords.x - (row + 0.3f) * kCell, c.chunk.m_topLeftCoords.y - (col + 0.6f) * kCell, 0.0f};
-        float z = -1.0f;
-        const bool ok = fn(&c.chunk, pos, 8 * 3 + col, 8 * 5 + row, &z);
-        return {ok, z};
+        const auto fn = reinterpret_cast<HeightFn>(off::CMap::GetHeightTerrain);
+        std::array<Height, 64> out{};
+        for (int row = 0; row < 8; ++row)
+            for (int col = 0; col < 8; ++col)
+            {
+                C3Vector pos{c.chunk.m_topLeftCoords.x - (row + 0.3f) * kCell, c.chunk.m_topLeftCoords.y - (col + 0.6f) * kCell, 0.0f};
+                float z = -1.0f;
+                const bool ok = fn(&c.chunk, pos, 8 * 3 + col, 8 * 5 + row, &z);
+                out[row * 8 + col] = {ok, z};
+            }
+        return out;
     }
 
     void Heights()
     {
-        const auto mine = &native::CMap_GetHeightTerrain;
-        const auto theirs = reinterpret_cast<HeightFn>(off::CMap::GetHeightTerrain);
         static Chunk c;
-        Height clear[8][8];
-        bool all = true;
         c.LowRes(0);
-        for (int row = 0; row < 8; ++row)
-            for (int col = 0; col < 8; ++col)
-                all &= (clear[row][col] = HeightOf(theirs, c, row, col)).ok && std::isfinite(clear[row][col].z);
+        const std::array<Height, 64> clear = HeightCells(c);
+        bool all = true;
+        for (const Height& h : clear)
+            all &= h.ok && std::isfinite(h.z);
         Check(all, "GetHeightTerrain, Wow.exe's own: a height in every cell of a solid chunk");
-        Check(OverMasks(c, [&] {
-                  for (int row = 0; row < 8; ++row)
-                      for (int col = 0; col < 8; ++col)
-                          if (!(HeightOf(mine, c, row, col) == HeightOf(theirs, c, row, col)))
-                              return false;
-                  return true;
-              }),
-              "GetHeightTerrain without high-res holes: the same answer as Wow.exe's for 4x4 masks, every cell");
+        Check(OverMasks(c, [&] { return Patched([&] { return HeightCells(c); }) == HeightCells(c); }),
+              "GetHeightTerrain patched, without high-res holes: the same answer as Wow.exe's for 4x4 masks, every cell");
         c.HighRes(kHighRes, 0x0001);
+        const std::array<Height, 64> holed = Patched([&] { return HeightCells(c); });
         bool same = true;
-        for (int row = 0; row < 8; ++row)
-            for (int col = 0; col < 8; ++col)
-                same &= Chunk::Bit(kHighRes, row, col) ? !HeightOf(mine, c, row, col).ok
-                                                       : HeightOf(mine, c, row, col) == clear[row][col];
-        Check(same, "GetHeightTerrain with 8x8 holes: no height in a hole cell, the others as on a solid chunk");
+        for (int cell = 0; cell < 64; ++cell)
+            same &= Chunk::Bit(kHighRes, cell / 8, cell % 8) ? !holed[cell].ok : holed[cell] == clear[cell];
+        Check(same, "GetHeightTerrain patched, with 8x8 holes: no height in a hole cell, the others as on a solid chunk");
     }
 }
 
@@ -315,6 +319,7 @@ int main(int argc, char** argv)
     corners[3] = {-kCell, 0.0f, 0.0f};
     corners[4] = {-kCell / 2, -kCell / 2, 0.0f};
     *reinterpret_cast<int32_t*>(off::CMap::s_useSSE) = 0;
+    Check(test::PatchHoles(false), "the client's six per-cell hole windows hold the bytes the patches expect");
     Rays();
     FacetReaders();
     Triangles();

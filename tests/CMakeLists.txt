@@ -28,14 +28,18 @@ file(GLOB WXL_MODERN_ADT_NATIVE CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/src/nat
      "${PROJECT_SOURCE_DIR}/src/lights/*.cpp")
 # Without the programs' build at start (src/draw/ProgramBuild.cpp, the Module's alone): the programs test builds it.
 list(FILTER WXL_MODERN_ADT_NATIVE EXCLUDE REGEX "/(Install|ProgramBuild)\\.cpp$")
-wxl_add_stock_test(wxl-modern-adt-native SOURCES NativeStockTest.cpp ${WXL_MODERN_ADT_NATIVE} LINK WarcraftXL::sdk)
+# The client's per-cell hole tests patched in the mapped Wow.exe (src/native/HolePatches.cpp's windows and detours).
+set(WXL_MODERN_ADT_HOLE_PATCHES "${CMAKE_CURRENT_SOURCE_DIR}/HolePatchFixture.cpp")
+wxl_add_stock_test(wxl-modern-adt-native SOURCES NativeStockTest.cpp ${WXL_MODERN_ADT_HOLE_PATCHES} ${WXL_MODERN_ADT_NATIVE}
+                   LINK WarcraftXL::sdk)
 target_include_directories(wxl-modern-adt-native PRIVATE "${PROJECT_SOURCE_DIR}/src")
 wxl_add_unit_test(wxl-modern-adt-layer-side SOURCES LayerSideTest.cpp ${PROJECT_SOURCE_DIR}/src/bind/LayerSide.cpp
                   INCLUDE ${PROJECT_SOURCE_DIR}/src)
 
-# Every reader of a chunk's holes, and the ground query, beside Wow.exe's own (skipped without $WXL_WOW_EXE).
-wxl_add_stock_test(wxl-modern-adt-hole-cells SOURCES HoleCellsTest.cpp GroundQueryTest.cpp ${WXL_MODERN_ADT_NATIVE}
-                   LINK WarcraftXL::sdk)
+# Every reader of a chunk's holes, the client's patched and its whole-chunk ones on the load's 4x4 summary, and the
+# ground query, beside Wow.exe's own (skipped without $WXL_WOW_EXE).
+wxl_add_stock_test(wxl-modern-adt-hole-cells SOURCES HoleCellsTest.cpp GroundQueryTest.cpp ${WXL_MODERN_ADT_HOLE_PATCHES}
+                   ${WXL_MODERN_ADT_NATIVE} LINK WarcraftXL::sdk)
 target_include_directories(wxl-modern-adt-hole-cells PRIVATE "${PROJECT_SOURCE_DIR}/src")
 wxl_add_stock_test(wxl-modern-adt-hole-chunks SOURCES HoleChunksTest.cpp ${WXL_MODERN_ADT_NATIVE}
                    LINK WarcraftXL::sdk)
@@ -43,7 +47,7 @@ target_include_directories(wxl-modern-adt-hole-chunks PRIVATE "${PROJECT_SOURCE_
 
 # Split tiles through the client's structures: one file vs split vs by FileDataID, and the stock tile through the
 # native functions (skipped without $WXL_WOW_EXE).
-wxl_add_stock_test(wxl-modern-adt-split-tiles SOURCES SplitTileTest.cpp ${WXL_MODERN_ADT_NATIVE}
+wxl_add_stock_test(wxl-modern-adt-split-tiles SOURCES SplitTileTest.cpp ${WXL_MODERN_ADT_HOLE_PATCHES} ${WXL_MODERN_ADT_NATIVE}
                    LINK WarcraftXL::sdk)
 target_include_directories(wxl-modern-adt-split-tiles PRIVATE "${PROJECT_SOURCE_DIR}/src")
 # A split tile's memory against its budget, and its reads' lifetime when purged or freed in flight.
@@ -52,7 +56,7 @@ wxl_add_stock_test(wxl-modern-adt-split-memory SOURCES SplitMemoryTest.cpp ${WXL
 target_include_directories(wxl-modern-adt-split-memory PRIVATE "${PROJECT_SOURCE_DIR}/src")
 # The split tiles' table past any count the client can hold, and a tile that cannot be taken refused whole: an empty
 # tile the client reads, no header read at a wrong address (skipped without $WXL_WOW_EXE).
-wxl_add_stock_test(wxl-modern-adt-split-table SOURCES SplitTableTest.cpp ${WXL_MODERN_ADT_NATIVE}
+wxl_add_stock_test(wxl-modern-adt-split-table SOURCES SplitTableTest.cpp ${WXL_MODERN_ADT_HOLE_PATCHES} ${WXL_MODERN_ADT_NATIVE}
                    LINK WarcraftXL::sdk)
 target_include_directories(wxl-modern-adt-split-table PRIVATE "${PROJECT_SOURCE_DIR}/src")
 
@@ -89,9 +93,10 @@ set_tests_properties(wxl-modern-adt-wdl-corpus PROPERTIES LABELS corpus
 wxl_add_stock_test(wxl-modern-adt-liquids SOURCES LiquidsTest.cpp ${WXL_MODERN_ADT_NATIVE}
                    LINK WarcraftXL::sdk)
 target_include_directories(wxl-modern-adt-liquids PRIVATE "${PROJECT_SOURCE_DIR}/src")
-# The natives' float results beside Wow.exe's own, bit for bit, on generated inputs (skipped without $WXL_WOW_EXE).
-wxl_add_stock_test(wxl-modern-adt-x87 SOURCES X87Test.cpp X87PlacementTest.cpp ${WXL_MODERN_ADT_NATIVE}
-                   LINK WarcraftXL::sdk)
+# Float results beside Wow.exe's own, bit for bit, on generated inputs: the natives', and the client's with its hole tests
+# patched (skipped without $WXL_WOW_EXE).
+wxl_add_stock_test(wxl-modern-adt-x87 SOURCES X87Test.cpp X87PlacementTest.cpp ${WXL_MODERN_ADT_HOLE_PATCHES}
+                   ${WXL_MODERN_ADT_NATIVE} LINK WarcraftXL::sdk)
 target_include_directories(wxl-modern-adt-x87 PRIVATE "${PROJECT_SOURCE_DIR}/src")
 # The liquid material and settings banks and the viewer's liquid beside Wow.exe's own: the client's table byte for
 # byte, a newer client's rows drawn by the client's materials (skipped without $WXL_WOW_EXE).

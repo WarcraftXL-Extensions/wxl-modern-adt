@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // CMapChunk::ProcessIffChunks wrapped: a split tile's chunk read by tag (root MCNK i, then _tex0 MCNK i), a one-file
-// tile's chunk left to the client.
+// tile's chunk left to the client; either way the header's 4x4 holes word then summarizes its 8x8 holes.
 
 #include "client/Types.hpp"
 #include "bind/ChunkLayers.hpp"
 #include "bind/SplitTile.hpp"
+#include "native/HolePatches.hpp"
 #include "native/Natives.hpp"
 #include "native/Originals.hpp"
 
@@ -22,7 +23,8 @@ namespace wxl_modern_adt::native
         constexpr uint32_t kChunkTagAndSize = 8;
 
         /// A split tile's chunk: the root MCNK's sub-chunks by tag, then _tex0 MCNK i's layers, alpha and shadow, all
-        /// pointed to where they lie (nothing in the files is rewritten; _obj0's refs are read by CreateRefs).
+        /// pointed to where they lie (nothing in the files is rewritten but the holes word, after; _obj0's refs are read by
+        /// CreateRefs).
         void ProcessSplitChunk(CMapChunk* self, const bind::SplitArea* split)
         {
             SIffChunk* mcnk = reinterpret_cast<SIffChunk*>(self->m_chunkInfoBeginPtr);
@@ -58,11 +60,13 @@ namespace wxl_modern_adt::native
     // CMapChunk::ProcessIffChunks, Wow.exe 0x007C3A10 (thiscall).
     void __fastcall CMapChunk_ProcessIffChunks(CMapChunk* self, void* edx, bool a3)
     {
-        if (const bind::SplitArea* split = bind::SplitOfChunk(self)) {
+        if (const bind::SplitArea* split = bind::SplitOfChunk(self))
             ProcessSplitChunk(self, split);
-            return;
-        }
+        else
+            g_original.chunkChunks(self, edx, a3);
 
-        g_original.chunkChunks(self, edx, a3);
+        // m_header is set on both ways, once per chunk and before any reader of its holes: the client's whole-chunk
+        // tests (any hole, every cell a hole) read the 4x4 summary of a header with 8x8 holes (native/HolePatches.hpp).
+        holes::Summarize(self->m_header);
     }
 }

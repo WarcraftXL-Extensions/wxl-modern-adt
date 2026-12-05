@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The native readers of a whole chunk's holes (occlusion, culling) beside Wow.exe's own, their callees stood in for.
+// Wow.exe's own readers of a whole chunk's holes (occlusion, culling) on the 4x4 word a chunk's load writes for its 8x8
+// holes, their callees stood in for.
 
 #include "Check.hpp"
 #include "HoleFixture.hpp"
 #include "StockImage.hpp"
-#include "native/Natives.hpp"
+#include "limits/Holes.hpp"
+#include "native/HolePatches.hpp"
 
 #include "wxl/offsets/CFrustum.hpp"
 #include "wxl/offsets/CMapChunk.hpp"
@@ -24,12 +26,37 @@ namespace
 {
     namespace stock = wxl::stock;
     namespace off = wxl::offsets;
-    namespace native = wxl_modern_adt::native;
+    namespace holes = wxl_modern_adt::native::holes;
     using namespace wxl_modern_adt::client;
     using test::Check;
     using test::Chunk;
 
     constexpr uint64_t kAll = ~uint64_t{0};
+
+    // --- the 4x4 summary of the 8x8 holes ---
+
+    void Summary()
+    {
+        using wxl_modern_adt::limits::LowResSummary;
+        bool exact = true;
+        for (const uint64_t bits : {uint64_t{0}, uint64_t{1}, uint64_t{1} << 63, test::kHighRes, kAll >> 1, kAll << 1,
+                                    ~(uint64_t{1} << 27), kAll})
+        {
+            const uint16_t word = LowResSummary(bits);
+            exact &= (word != 0) == (bits != 0) && (word == 0xFFFF) == (bits == kAll);
+        }
+        Check(exact, "the 4x4 summary: nonzero when any cell is a hole, 0xFFFF only when every cell is");
+        Check(LowResSummary(test::kHighRes) == 0x16F9 && LowResSummary(kAll >> 1) == 0x7FFF &&
+                  LowResSummary(~(uint64_t{1} << 27)) == 0xFFDF,
+              "the 4x4 summary: each bit the OR of its 2x2 block, a block with a solid cell cleared when all 16 would be set");
+        Chunk c;
+        c.LowRes(0x1234);
+        holes::Summarize(&c.header);
+        const bool lowRes = c.header.m_holes == 0x1234;
+        c.HighRes(test::kHighRes, 0x0001);
+        holes::Summarize(&c.header);
+        Check(lowRes && c.header.m_holes == 0x16F9, "the load's write: a 4x4 word left as it is, an 8x8 header's word its summary");
+    }
 
     /// What the stood-in callees saw, in order: (event, chunk index).
     std::vector<std::pair<char, int>> g_events;
@@ -66,27 +93,19 @@ namespace
         auto* camera = reinterpret_cast<C3Vector*>(off::CWorldScene::s_camPos);
         auto* target = reinterpret_cast<C3Vector*>(off::CWorldScene::camTarget);
         static Chunk c;
-        bool same = true;
-        for (const float side : {-1.0f, 1.0f})
-        {
-            *camera = {side, -side, 0.0f};
-            *target = {0.0f, 0.0f, 0.0f};
-            for (uint32_t mask = 0; mask < 0x10000 && same; mask += 0x111)
-            {
-                c.LowRes(static_cast<uint16_t>(mask));
-                same = ClipOf(&native::CMapChunk_ClipBufferUpdate, c) == ClipOf(theirs, c);
-            }
-        }
-        Check(same, "ClipBufferUpdate without high-res holes: the same edges and holes word as Wow.exe's");
+        *camera = {1.0f, -1.0f, 0.0f};
+        *target = {0.0f, 0.0f, 0.0f};
         bool high = true;
         for (const uint64_t bits : {uint64_t{0}, uint64_t{1} << 40, test::kHighRes, kAll})
         {
             c.HighRes(bits, 0x0001);
-            const auto events = ClipOf(&native::CMapChunk_ClipBufferUpdate, c);
-            high &= events.size() == 20 && events[0] == std::pair<char, int>{'B', bits != 0} &&
-                    events[10] == std::pair<char, int>{'B', bits != 0};
+            holes::Summarize(&c.header);
+            const auto events = ClipOf(theirs, c);
+            // The callee reads its holes argument as "any hole" only.
+            high &= events.size() == 20 && events[0].first == 'B' && (events[0].second != 0) == (bits != 0) &&
+                    events[10].first == 'B' && (events[10].second != 0) == (bits != 0);
         }
-        Check(high, "ClipBufferUpdate with 8x8 holes: the chunk holed when any cell is, the 4x4 word beside ignored");
+        Check(high, "ClipBufferUpdate with 8x8 holes summarized: the chunk holed when any cell is, the file's 4x4 word replaced");
         stock::Unstub(off::CWorldOcclusion::UpdateBufferChunk);
     }
 
@@ -134,6 +153,12 @@ namespace
         for (int i = 0; i < 6; ++i)
             g_chunks[i].HighRes(bits[i], beside);
     }
+    /// The chunks' 4x4 words written as their load writes them (native/HolePatches.hpp).
+    void Load()
+    {
+        for (Chunk& c : g_chunks)
+            holes::Summarize(&c.header);
+    }
 
     // --- solid chunks first into the occlusion buffer ---
 
@@ -158,17 +183,16 @@ namespace
         const auto stockOrder = OcclusionOf(theirs);
         Check(stockOrder == std::vector<std::pair<char, int>>{{'C', 0}, {'C', 2}, {'C', 5}, {'C', 1}, {'C', 3}, {'C', 4}},
               "UpdateOcclusion, Wow.exe's own: solid chunks first, then the holed ones");
-        Check(OcclusionOf(&native::CWorldScene_UpdateOcclusion) == stockOrder,
-              "UpdateOcclusion without high-res holes: the same order as Wow.exe's");
         const uint64_t bits[6] = {0, uint64_t{1} << 63, 0, kAll, test::kHighRes, 0};
         SetHoles(bits, 0);
         Check(OcclusionOf(theirs) ==
                   std::vector<std::pair<char, int>>{{'C', 0}, {'C', 1}, {'C', 2}, {'C', 3}, {'C', 4}, {'C', 5}},
               "stock, 8x8 holes: every chunk taken as solid (its 4x4 word is 0), holes hiding what lies behind");
         SetHoles(bits, 0x0001);
-        Check(OcclusionOf(&native::CWorldScene_UpdateOcclusion) ==
+        Load();
+        Check(OcclusionOf(theirs) ==
                   std::vector<std::pair<char, int>>{{'C', 0}, {'C', 2}, {'C', 5}, {'C', 1}, {'C', 3}, {'C', 4}},
-              "UpdateOcclusion with 8x8 holes: a chunk with any hole cell is not solid, the 4x4 word beside ignored");
+              "UpdateOcclusion with 8x8 holes summarized: a chunk with any hole cell is not solid, the file's 4x4 word replaced");
         stock::Unstub(off::CMapChunk::ClipBufferUpdate);
     }
 
@@ -223,18 +247,17 @@ namespace
         Check(stockEvents == Events{{'R', 0}, {'S', 0}, {'R', 1}, {'H', 1}, {'H', 2}, {'R', 3}, {'H', 3},
                                     {'R', 4}, {'H', 4}, {'R', 5}, {'S', 5}},
               "CullChunks, Wow.exe's own: a chunk all holes not drawn, a holed one kept apart from the solid ones");
-        Check(CullOf(&native::CWorldScene_CullChunks) == stockEvents,
-              "CullChunks without high-res holes: the same chunks drawn, holed and solid as Wow.exe's");
         const uint64_t bits[6] = {0, uint64_t{1} << 27, kAll, kAll >> 1, test::kHighRes, 0};
         SetHoles(bits, 0);
         Check(CullOf(theirs) == Events{{'R', 0}, {'S', 0}, {'R', 1}, {'S', 1}, {'R', 2}, {'S', 2}, {'R', 3}, {'S', 3},
                                        {'R', 4}, {'S', 4}, {'R', 5}, {'S', 5}},
               "stock, 8x8 holes: every chunk drawn whole and taken as solid");
         SetHoles(bits, 0xFFFF);
-        Check(CullOf(&native::CWorldScene_CullChunks) ==
+        Load();
+        Check(CullOf(theirs) ==
                   Events{{'R', 0}, {'S', 0}, {'R', 1}, {'H', 1}, {'H', 2}, {'R', 3}, {'H', 3}, {'R', 4}, {'H', 4},
                          {'R', 5}, {'S', 5}},
-              "CullChunks with 8x8 holes: all 64 cells holes = not drawn, any = holed, the 4x4 word beside ignored");
+              "CullChunks with 8x8 holes summarized: all 64 cells holes = not drawn, any = holed, the file's 4x4 word replaced");
         for (uintptr_t at : stubbed)
             stock::Unstub(at);
     }
@@ -255,6 +278,7 @@ int main(int argc, char** argv)
         return test::Result();
     }
     *reinterpret_cast<uint32_t*>(off::CWorld::enables) |= Enable_Culling;
+    Summary();
     ClipBuffer();
     Occlusion();
     Culling();

@@ -8,9 +8,11 @@
 #include "bind/FileCheck.hpp"
 #include "bind/SplitArea.hpp"
 #include "bind/TileTable.hpp"
+#include "limits/Holes.hpp"
 #include "native/FarCreate.hpp"
 
 #include <cstdio>
+#include <cstring>
 #include <string>
 #include <vector>
 
@@ -31,6 +33,28 @@ namespace
         native::CMapArea_Load(area, nullptr, name);
         fake::Drain();
         return area;
+    }
+
+    /// A tile file as its buffer holds it once every chunk is made: each MCNK whose header holds 8x8 holes carries their
+    /// 4x4 summary in its low-res word (limits::LowResSummary), every other byte as read.
+    std::vector<uint8_t> Summarized(const uint8_t* file, size_t size)
+    {
+        std::vector<uint8_t> out(file, file + size);
+        for (size_t at = 0; at + 8 <= out.size();)
+        {
+            uint32_t length = 0;
+            std::memcpy(&length, out.data() + at + 4, sizeof length);
+            uint8_t* header = out.data() + at + 8;
+            uint32_t flags = 0;
+            if (std::memcmp(out.data() + at, "KNCM", 4) == 0 && at + 8 + 0x40 <= out.size() &&
+                (std::memcpy(&flags, header, sizeof flags), flags & limits::kHighResHoles))
+            {
+                const uint16_t word = limits::LowResSummary(limits::HighResHoles(header));
+                std::memcpy(header + 0x3C, &word, sizeof word);
+            }
+            at += 8 + static_cast<size_t>(length);
+        }
+        return out;
     }
 
     /// Every chunk of an area through the given functions.
@@ -120,10 +144,11 @@ namespace
         Check(std::memcmp(fake::g_files["World\\Maps\\Split\\Split_20_20.adt"].data(), byName.root.data(), byName.root.size()) == 0 &&
                   fake::g_files["World\\Maps\\Split\\Split_20_20_tex0.adt"] == byName.tex0,
               "split by name: nothing written into the files (the buffers equal the files)");
-        Check(std::memcmp(named->m_fileBuffer, byName.root.data(), byName.root.size()) == 0 &&
+        const std::vector<uint8_t> namedRoot = Summarized(byName.root.data(), byName.root.size());
+        Check(std::memcmp(named->m_fileBuffer, namedRoot.data(), namedRoot.size()) == 0 &&
                   std::memcmp(split->files[bind::kTex0].buffer, byName.tex0.data(), byName.tex0.size()) == 0 &&
                   std::memcmp(split->files[bind::kObj0].buffer, byName.obj0.data(), byName.obj0.size()) == 0,
-              "split by name: the three buffers as read, after every chunk was made");
+              "split by name: the three buffers as read, after every chunk was made (the root's 8x8 holes summarized)");
 
         // By FileDataID: MAID names the files, the FileDataID tables their path; MDID, MDDF 0x40, MODF 0x8.
         MaidFor(30, 40);
@@ -172,8 +197,11 @@ namespace
         Check(same && g_textures[through] == referenceTextures, "one-file tile, native Load, callback and ProcessIffChunks: Wow.exe's own area");
         Check(TextureFiles(through, StockTerrainTexture()) == referenceFiles, "one-file tile through the native load: Wow.exe's flags (MTXF)");
         const int throughDiff = FirstDifference(referenceChunks, AllChunks(through, &native::CMapChunk_ProcessIffChunks, &native::CMapChunk_CreateRefs));
-        Check(throughDiff < 0 && std::memcmp(through->m_fileBuffer, reference->m_fileBuffer, reference->m_fileSize) == 0,
-              "one-file tile, native chunk ProcessIffChunks and CreateRefs: Wow.exe's chunks, the same size rewrites");
+        const std::vector<uint8_t> referenceBuffer =
+            Summarized(reinterpret_cast<const uint8_t*>(reference->m_fileBuffer), static_cast<size_t>(reference->m_fileSize));
+        Check(throughDiff < 0 && std::memcmp(through->m_fileBuffer, referenceBuffer.data(), referenceBuffer.size()) == 0,
+              "one-file tile, native chunk ProcessIffChunks and CreateRefs: Wow.exe's chunks, the same size rewrites, the 8x8 "
+              "holes summarized");
     }
 }
 
