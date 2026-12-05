@@ -1,8 +1,8 @@
 # Builds wxl-modern-adt against the WarcraftXL SDK (Win32) and runs its tests, on Windows with MSVC and on Linux with
 # llvm-mingw and wine. The tests that need a stock Wow.exe (WXL_WOW_EXE), folders of real maps (label corpus) or a
 # hardware Direct3D 9 device are reported as skipped on the runners. On a push to main publishes
-# Extensions/wxl-modern-adt/ (the DLL, wxl.json, fog_styles.json and, when DXC is found, the native programs) as a zip on
-# a Release tagged with wxl.json's extension.version.
+# Extensions/wxl-modern-adt/ (the DLL, wxl.json, fog_styles.json and the native programs, built with the DXC the Windows
+# job installs) as a zip on a Release tagged with wxl.json's extension.version.
 name: Build and Release
 
 on:
@@ -22,6 +22,9 @@ env:
   # The llvm-mingw release the Linux job builds with, pinned.
   LLVM_MINGW_RELEASE: 20241030
   LLVM_MINGW_ARCHIVE: llvm-mingw-20241030-ucrt-ubuntu-20.04-x86_64
+  # The DXC release the Windows job builds the native programs with, pinned.
+  DXC_RELEASE: v1.10.2611
+  DXC_ARCHIVE: dxc_2026_11_26.zip
 
 jobs:
   build:
@@ -50,6 +53,14 @@ jobs:
           cmake -S sdk -B sdk/build -A Win32 -DWXL_SDK_TESTS=OFF
           cmake --build sdk/build --config Release --parallel
           cmake --install sdk/build --config Release --prefix sdk-prefix
+
+      # DXC with its SPIR-V back end, pinned: the native programs (shaders/native) are built and packaged.
+      - name: Install DXC
+        run: |
+          $url = "https://github.com/microsoft/DirectXShaderCompiler/releases/download/$env:DXC_RELEASE/$env:DXC_ARCHIVE"
+          Invoke-WebRequest $url -OutFile dxc.zip
+          Expand-Archive dxc.zip -DestinationPath dxc
+          "$PWD/dxc/bin/x64" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
 
       - name: Configure (Win32)
         run: cmake -S ext -B build -A Win32 "-DCMAKE_PREFIX_PATH=$PWD/sdk-prefix"
