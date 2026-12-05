@@ -1,23 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// CMapRenderChunk::RenderSinglePassVertexPixelShader with each layer at its texture's scale, the layers past four laid over the
-// four, the height blend's own program on maps flagged for it, and the blend meshes its chunks list.
+// CMapRenderChunk::RenderSinglePassVertexPixelShader replaced whole: a render chunk drawn once with the terrain's vertex
+// program and the pixel program bound by the caller. Layer k's texture on stage k (an animated layer's move in its
+// offset row c13 + k), the alpha texture on stage n, the vertex program set by the client's SetVertexShader, then each
+// layer's scale and offset rows multiplied by its texture's scale. The height blend draws the chunk where it applies,
+// else the client's one draw and layers 4 to 7; the animated offsets are cleared, the chunk's blend meshes drawn, every
+// stage unbound.
 
-
-#include "client/Types.hpp"
 #include "draw/BlendMeshes.hpp"
-#include "draw/Gx.hpp"
 #include "draw/Heights.hpp"
-#include "draw/LayerPass.hpp"
+#include "native/LayerDraw.hpp"
+#include "native/Natives.hpp"
 
-#include <new>
-#include <typeinfo>
-#include "wxl/offsets/CGxDevice.hpp"
-#include "wxl/offsets/CMapChunk.hpp"
-#include "wxl/offsets/CMapRenderChunk.hpp"
-#include "wxl/offsets/World.hpp"
-#include "wxl/offsets/free/G.hpp"
-#include "wxl/offsets/free/S.hpp"
-#include "wxl/offsets/free/T.hpp"
+#include <cstdint>
 
 namespace wxl_modern_adt::native
 {
@@ -25,154 +19,74 @@ namespace wxl_modern_adt::native
 
     namespace
     {
-        namespace stock
-        {
-            inline const auto CGxDevice_IRsDirty = reinterpret_cast<void(__fastcall*)(CGxDevice*, void*, EGxRenderState)>(::wxl::offsets::CGxDevice::IRsDirty);
-            inline auto& g_theGxDevicePtr = *reinterpret_cast<CGxDevice **>(::wxl::offsets::g_theGxDevicePtr);
-            inline uint32_t* const CGxDevice_s_alphaRef = reinterpret_cast<uint32_t*>(::wxl::offsets::CGxDevice::s_alphaRef);
-            inline const auto TextureGetGxTex = reinterpret_cast<CGxTex *(__cdecl*)(CTexture *, int32_t, CStatus *)>(::wxl::offsets::TextureGetGxTex);
-            inline const auto CGxDevice_RsSet = reinterpret_cast<void(__fastcall*)(CGxDevice*, void*, EGxRenderState, void *)>(::wxl::offsets::CGxDevice::RsSet);
-            inline const auto GxTexSetWrap = reinterpret_cast<void(__cdecl*)(CGxTex *, EGxTexWrapMode, EGxTexWrapMode)>(::wxl::offsets::GxTexSetWrap);
-            inline const auto CMapRenderChunk_SetVertexShader = reinterpret_cast<void(__cdecl*)(CMapRenderChunk *, int32_t, int32_t)>(::wxl::offsets::CMapRenderChunk::SetVertexShader);
-            inline auto& CMapRenderChunk_s_vertexShaderConsts = *reinterpret_cast<CMapRenderChunk_SVertexShaderConstants*>(::wxl::offsets::CMapRenderChunk::s_vertexShaderConsts);
-            inline C4Vector* const World_texVect = reinterpret_cast<C4Vector*>(::wxl::offsets::World::texVect);
-            inline auto& CMapChunk_s_geoToTex = *reinterpret_cast<float*>(::wxl::offsets::CMapChunk::s_geoToTex);
-            inline float* const s_texAnimRate = reinterpret_cast<float*>(::wxl::offsets::s_texAnimRate);
-        }
+        namespace off = ::wxl::offsets;
+
+        // CMapRenderChunk::SVertexShaderConstants rows: m_texOffset[k] is c13 + k, m_texScale[k] is c17 + k.
+        constexpr uint32_t kOffsetRow = 13;
+        constexpr uint32_t kLayerScaleRow = 18;   // m_texScale[1], layer 0's
     }
 
-    // TSBaseArray<CGxAppRenderState>::operator[], inlined in Wow.exe: a function of its own here.
-    static CGxAppRenderState & __cdecl TSBaseArray_CGxAppRenderState_operator(TSBaseArray_CGxAppRenderState* self, uint32_t index)
+    void __fastcall CMapRenderChunk_RenderSinglePassVertexPixelShader(CMapRenderChunk* self, void* /*edx*/)
     {
-        using T [[maybe_unused]] = CGxAppRenderState;
-        return self->m_data[index];
-    }
+        namespace ld = layerdraw;
+        namespace gx = ld::gx;
 
-    // GxRsSet, inlined in Wow.exe: a function of its own here.
-    static void __cdecl GxRsSet(EGxRenderState which, int32_t value)
-    {
-        if (!stock::g_theGxDevicePtr->m_context) {
-            return;
-        }
+        const uint32_t count = self->m_layersCount;
+        auto& consts = *reinterpret_cast<CMapRenderChunk_SVertexShaderConstants*>(off::CMapRenderChunk::s_vertexShaderConsts);
 
-        CGxAppRenderState& state = TSBaseArray_CGxAppRenderState_operator(&(stock::g_theGxDevicePtr->m_appRenderStates), which);
+        gx::Set(GxRs_BlendingMode, GxBlend_Opaque);
+        gx::UpdateAlphaRef();
+        if (self->m_renderFlags & ld::kLightingRow)
+            ld::LightingRow(self, count);
 
-        if (state.m_value.m_data.p != reinterpret_cast<void*>(static_cast<intptr_t>(value))) {
-            stock::CGxDevice_IRsDirty(stock::g_theGxDevicePtr, nullptr, which);
-            state.m_value.m_data.p = reinterpret_cast<void*>(static_cast<intptr_t>(value));
-        }
-    }
-
-    // GxUpdateAlphaRef, inlined in Wow.exe: a function of its own here.
-    static void __cdecl GxUpdateAlphaRef(EGxRenderState which)
-    {
-        if (which != GxRs_AlphaRef || !stock::g_theGxDevicePtr->m_context) {
-            return;
-        }
-
-        int32_t value = stock::CGxDevice_s_alphaRef[TSBaseArray_CGxAppRenderState_operator(&(stock::g_theGxDevicePtr->m_appRenderStates), GxRs_BlendingMode).m_value.m_data.i[0]];
-        CGxAppRenderState& state = TSBaseArray_CGxAppRenderState_operator(&(stock::g_theGxDevicePtr->m_appRenderStates), GxRs_AlphaRef);
-
-        if (state.m_value.m_data.i[0] != value) {
-            stock::CGxDevice_IRsDirty(stock::g_theGxDevicePtr, nullptr, GxRs_AlphaRef);
-            state.m_value.m_data.i[0] = value;
-        }
-    }
-
-    // GxShaderConstantsSet, inlined in Wow.exe: a function of its own here.
-    static void __cdecl GxShaderConstantsSet(EGxShTarget target, uint32_t index, const float * constants, uint32_t count)
-    {
-        if (constants) {
-            [&](void* wxl_o) { return reinterpret_cast<void(__fastcall*)(void*, void*, EGxShTarget, uint32_t, const float *, uint32_t)>((*reinterpret_cast<void* const* const*>(wxl_o))[70])(wxl_o, nullptr, target, index, constants, count); }(stock::g_theGxDevicePtr);
-        }
-    }
-
-    // CMapRenderChunk::RenderSinglePassVertexPixelShader, Wow.exe 0x007D2D70 (thiscall).
-    void __fastcall CMapRenderChunk_RenderSinglePassVertexPixelShader(CMapRenderChunk* self, void* /* edx */)
-    {
-        CMapRenderChunk_SVertexShaderConstants& consts = stock::CMapRenderChunk_s_vertexShaderConsts;
-
-        GxRsSet(GxRs_BlendingMode, GxBlend_Opaque);
-        GxUpdateAlphaRef(GxRs_AlphaRef);
-
-        if (self->m_renderFlags & 0x1) {
-            float lighting[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
-
-            for (uint32_t i = 0; i < self->m_layersCount; i++) {
-                if (self->m_layers[i].m_flags & 0x80) {
-                    lighting[i] = 0.0f;
-                }
-            }
-
-            GxShaderConstantsSet(GxSh_Pixel, 1, lighting, 1);
-        }
-
-        int32_t specular = (self->m_renderFlags & 0x4) != 0;
-        int32_t i = 0;
-
-        for (; i < self->m_layersCount; i++) {
-            CMapRenderChunkLayer* layer = &self->m_layers[i];
-            CGxTex* gxTex = stock::TextureGetGxTex(layer->m_texture, 0, nullptr);
-            stock::CGxDevice_RsSet(stock::g_theGxDevicePtr, nullptr, static_cast<EGxRenderState>(GxRs_Texture0 + i), gxTex);
-            stock::GxTexSetWrap(gxTex, GxTex_Wrap, GxTex_Wrap);
-
-            if (layer->m_flags & 0x40) {
-                C4Vector dir = stock::World_texVect[layer->m_flags & 7];
-                float moveScale = 1.0f / stock::CMapChunk_s_geoToTex / stock::s_texAnimRate[(layer->m_flags >> 3) & 7];
-                consts.m_texOffset[i].x = -(dir.x * moveScale * 0.125f);
-                consts.m_texOffset[i].y = -(dir.y * moveScale * 0.125f);
+        for (uint32_t k = 0; k < count; ++k) {
+            const CMapRenderChunkLayer& layer = self->m_layers[k];
+            CGxTex* const texture = gx::GxTex(layer.m_texture, 0);
+            gx::Bind(ld::TextureStage(k), texture);
+            gx::Wrap(texture);
+            if (layer.m_flags & ld::kAnimated) {
+                const C4Vector move = draw::Animation(static_cast<uint16_t>(layer.m_flags));
+                consts.m_texOffset[k].x = -(move.x * 0.125f);
+                consts.m_texOffset[k].y = -(move.y * 0.125f);
             }
         }
+        gx::Bind(ld::TextureStage(count), self->m_terrainBlendTexture ? gx::GxTex(self->m_terrainBlendTexture, 1) : nullptr);
 
-        CGxTex* blendTex = self->m_terrainBlendTexture ? stock::TextureGetGxTex(self->m_terrainBlendTexture, 1, nullptr) : nullptr;
-        stock::CGxDevice_RsSet(stock::g_theGxDevicePtr, nullptr, static_cast<EGxRenderState>(GxRs_Texture0 + i), blendTex);
+        reinterpret_cast<void(__cdecl*)(CMapRenderChunk*, int32_t, int32_t)>(off::CMapRenderChunk::SetVertexShader)(
+            self, static_cast<int32_t>(count + 1), ld::Specular(self) ? 1 : 0);
 
-        stock::CMapRenderChunk_SetVertexShader(self, self->m_layersCount + 1, specular);
-        // Each layer at its texture's scale (MTXP): its scale and offset rows (c18 + k, c13 + k) divided by 2^scale.
+        // Texture scale, over the rows SetVertexShader has just written (here only, or it would build up).
         bool scaled = false;
-
-        for (uint32_t k = 0; k < self->m_layersCount; k++) {
-            const float scale = draw::LayerScale(self, static_cast<uint32_t>(self->m_layers[k].m_textureId));
-
-            if (scale != 1.0f) {
-                consts.m_texScale[k + 1].x *= scale;
-                consts.m_texScale[k + 1].y *= scale;
-                consts.m_texOffset[k].x *= scale;
-                consts.m_texOffset[k].y *= scale;
-                scaled = true;
-            }
+        for (uint32_t k = 0; k < count; ++k) {
+            const float factor = ld::LayerFactor(self, self->m_layers[k]);
+            if (factor == 1.0f)
+                continue;
+            consts.m_texScale[k + 1].x *= factor;
+            consts.m_texScale[k + 1].y *= factor;
+            consts.m_texOffset[k].x *= factor;
+            consts.m_texOffset[k].y *= factor;
+            scaled = true;
         }
-
         if (scaled) {
-            GxShaderConstantsSet(GxSh_Vertex, 13, &consts.m_texOffset[0].x, 4);
-            GxShaderConstantsSet(GxSh_Vertex, 18, &consts.m_texScale[1].x, 4);
+            gx::Rows(GxSh_Vertex, kOffsetRow, &consts.m_texOffset[0].x, 4);
+            gx::Rows(GxSh_Vertex, kLayerScaleRow, &consts.m_texScale[1].x, 4);
         }
 
-        // On a map that blends by height, our program draws the chunk (all its layers); else the client's.
-        const bool height = draw::DrawHeightBlend(self);
+        const bool heightDrawn = draw::DrawHeightBlend(self);
+        if (!heightDrawn)
+            gx::Draw(&self->m_batch);
 
-        if (!height) {
-            [&](void* wxl_o) { return reinterpret_cast<void(__fastcall*)(void*, void*, CGxBatch *, int32_t)>((*reinterpret_cast<void* const* const*>(wxl_o))[42])(wxl_o, nullptr, &self->m_batch, 1); }(stock::g_theGxDevicePtr);
+        for (uint32_t k = 0; k < count; ++k) {
+            if (!(self->m_layers[k].m_flags & ld::kAnimated))
+                continue;
+            consts.m_texOffset[k].x = 0.0f;
+            consts.m_texOffset[k].y = 0.0f;
+            gx::Rows(GxSh_Vertex, kOffsetRow + k, &consts.m_texOffset[k].x, 1);
         }
 
-        for (uint32_t j = 0; j < self->m_layersCount; j++) {
-            if (self->m_layers[j].m_flags & 0x40) {
-                consts.m_texOffset[j].x = 0.0f;
-                consts.m_texOffset[j].y = 0.0f;
-                GxShaderConstantsSet(GxSh_Vertex, 13 + j, &consts.m_texOffset[j].x, 1);
-            }
-        }
-
-        // The layers past the client's four, laid over its own.
-        if (!height) {
+        if (!heightDrawn)
             draw::DrawExtraLayers(self, draw::Path::VertexProgram);
-        }
-
-        // The blend meshes its map chunks list, over the finished terrain.
         draw::DrawBlendMeshes(self);
-
-        for (; i >= 0; i--) {
-            stock::CGxDevice_RsSet(stock::g_theGxDevicePtr, nullptr, static_cast<EGxRenderState>(GxRs_Texture0 + i), static_cast<CGxTex*>(nullptr));
-        }
+        ld::UnbindStages(count);
     }
 }

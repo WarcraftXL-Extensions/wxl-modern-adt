@@ -38,7 +38,7 @@ namespace drawfx
     {
         if (!g_logging)
             return;
-        char line[512];
+        char line[4096];   // a draw line holds every state and transform
         va_list args;
         va_start(args, fmt);
         std::vsnprintf(line, sizeof line, fmt, args);

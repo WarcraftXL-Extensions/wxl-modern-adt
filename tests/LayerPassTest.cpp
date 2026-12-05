@@ -391,6 +391,7 @@ namespace
 }
 
 #include "CleanroomMultipassTest.inl"
+#include "CleanroomLayerDrawTest.inl"
 
 int main(int argc, char** argv)
 {
@@ -416,5 +417,6 @@ int main(int argc, char** argv)
     Passes(8, false);
     TextureScale();
     CleanroomMultipass();
+    CleanroomLayerDraw();
     return test::Result();
 }
