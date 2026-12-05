@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// CMapRenderChunk::CreateLayers with eight layers a map chunk: four in the client's render chunk, the rest kept beside it.
+// CMapRenderChunk::CreateLayers replaced whole: a render chunk's texture layers from the MCLY entries of its map chunk
+// (or of both chunks of a big-alpha pair). The client's four go into the render chunk through its own CreateLayer; the
+// layers past them, up to eight a map chunk, are kept in the extra layer table (bind/LayerSide.hpp) for the pass that
+// draws layers 4 to 7. A split tile's count is its _tex0's (bind::LayerCount).
 
-
-#include "client/Types.hpp"
 #include "bind/ChunkLayers.hpp"
 #include "bind/LayerSide.hpp"
+#include "native/Natives.hpp"
 
 #include "wxl/Log.hpp"
-
-#include <new>
-#include <typeinfo>
 #include "wxl/offsets/CMap.hpp"
 #include "wxl/offsets/CMapRenderChunk.hpp"
+
+#include <cstdint>
 
 namespace wxl_modern_adt::native
 {
@@ -19,107 +20,107 @@ namespace wxl_modern_adt::native
 
     namespace
     {
-        namespace stock
+        namespace off = ::wxl::offsets;
+
+        // The client's CreateLayer (thiscall, callee pops): the area, the MCLY entry, 1 for a pair's second chunk
+        // (a texture the render chunk already holds is then skipped). It adds the layer at m_layersCount.
+        inline const auto CreateLayer =
+            reinterpret_cast<void(__fastcall*)(CMapRenderChunk*, void*, CMapArea*, SMLayer*, int32_t)>(off::CMapRenderChunk::CreateLayer);
+
+        constexpr uint32_t kBigAlpha = 0x4;          // SMMapHeader::m_flags: both chunks of a pair in one texture
+        constexpr int16_t kLayerTexturesDirty = 0x20;  // m_renderFlags: the layer textures are to be made again
+
+        /// The one warning of the session for every layer that cannot be drawn.
+        void WarnDropped(const char* what)
         {
-            inline const auto CMapRenderChunk_CreateLayer = reinterpret_cast<void(__fastcall*)(CMapRenderChunk*, void*, CMapArea *, SMLayer *, int32_t)>(::wxl::offsets::CMapRenderChunk::CreateLayer);
-            inline auto& CMap_header = *reinterpret_cast<SMMapHeader*>(::wxl::offsets::CMap::header);
+            if (bind::FirstDrop())
+                wxl::Log::Warn("CMapRenderChunk::CreateLayers: {}; further losses are counted, not logged", what);
+        }
+
+        /// Whether a kept layer of the slot already names this texture.
+        bool AlreadyKept(const bind::ExtraLayers* slot, uint32_t textureId)
+        {
+            if (!slot)
+                return false;
+            for (uint32_t i = 0; i < slot->count; ++i)
+                if (static_cast<const SMLayer*>(slot->layer[i])->m_textureId == textureId)
+                    return true;
+            return false;
+        }
+
+        /// Whether one of the render chunk's own layers names this texture.
+        bool InRenderChunk(const CMapRenderChunk* self, uint32_t textureId)
+        {
+            const uint32_t held = self->m_layersCount < bind::kClientLayers ? self->m_layersCount : bind::kClientLayers;
+            for (uint32_t i = 0; i < held; ++i)
+                if (static_cast<uint32_t>(self->m_layers[i].m_textureId) == textureId)
+                    return true;
+            return false;
+        }
+
+        /// A layer past the client's four, appended to the slot, or counted as lost when there is no room.
+        void Keep(bind::ExtraLayers* slot, uint8_t mapChunk, const SMLayer* layer)
+        {
+            if (slot && slot->count < bind::kExtraLayers)
+            {
+                slot->mapChunk[slot->count] = mapChunk;
+                slot->layer[slot->count] = layer;
+                ++slot->count;
+                return;
+            }
+            bind::DropLayer();
+            WarnDropped("a render chunk holds more layers than can be kept: the extra ones are not drawn");
         }
     }
 
-    // TSLink<CMapBaseObjLink>::Next, inlined in Wow.exe: a function of its own here.
-    static CMapBaseObjLink * __cdecl TSLink_CMapBaseObjLink_Next(TSLink_CMapBaseObjLink* self)
+    void __fastcall CMapRenderChunk_CreateLayers(CMapRenderChunk* self, void* /*edx*/)
     {
-        using T [[maybe_unused]] = CMapBaseObjLink;
-        return (reinterpret_cast<uintptr_t>(self->m_next) & 1) ? nullptr : self->m_next;
-    }
+        const auto* mapHeader = reinterpret_cast<const SMMapHeader*>(off::CMap::header);
+        const uint32_t chunkCount = (mapHeader->m_flags & kBigAlpha) ? 2 : 1;
 
-    // TSList<CMapBaseObjLink, TSGetExplicitLink<CMapBaseObjLink>>::Head, inlined in Wow.exe: a function of its own here.
-    static CMapBaseObjLink * __cdecl TSList_CMapBaseObjLink_TSGetExplicitLink_Head(TSList_CMapBaseObjLink_TSGetExplicitLink_CMapBaseObjLink* self)
-    {
-        using T [[maybe_unused]] = CMapBaseObjLink;
-        using TGetLink [[maybe_unused]] = TSGetExplicitLink_CMapBaseObjLink;
-        return TSLink_CMapBaseObjLink_Next(&(self->m_terminator));
-    }
-
-    // CMapRenderChunk::CreateLayers, Wow.exe 0x007B9770 (thiscall).
-    /// Whether the client's four already hold this layer's texture: its CreateLayer leaves the pair's copy out.
-    static bool SharedLayer(const CMapRenderChunk* self, const SMLayer* layer, bool second)
-    {
-        for (int32_t k = 0; second && k < self->m_layersCount; k++)
-            if (self->m_layers[k].m_textureId == static_cast<int32_t>(layer->m_textureId))
-                return true;
-        return false;
-    }
-
-    /// Whether a layer of the same texture is already kept beside the client's four.
-    static bool KeptAlready(const bind::ExtraLayers* extra, const SMLayer* layer)
-    {
-        for (uint32_t k = 0; extra && k < extra->count; k++)
-            if (static_cast<const SMLayer*>(extra->layer[k])->m_textureId == layer->m_textureId)
-                return true;
-        return false;
-    }
-
-    /// A layer past the client's four, kept; one that does not fit is counted and logged once.
-    static void Keep(bind::ExtraLayers* extra, const SMLayer* layer, int32_t mapChunk)
-    {
-        if (extra && extra->count < bind::kExtraLayers) {
-            extra->mapChunk[extra->count] = static_cast<uint8_t>(mapChunk);
-            extra->layer[extra->count++] = layer;
-            return;
-        }
-        bind::DropLayer();
-        if (bind::FirstDrop())
-            wxl::Log::Warn("terrain: a render chunk has more layers than kept: the rest is not drawn");
-    }
-
-    void __fastcall CMapRenderChunk_CreateLayers(CMapRenderChunk* self, void* /* edx */)
-    {
-        int32_t chunkCount = 1;
-        bind::ExtraLayers* extra = nullptr;
-
-        if (stock::CMap_header.m_flags & 0x4) {
-            chunkCount = 2;
-        }
-
-        for (int32_t i = 0; i < chunkCount; i++) {
-            CMapChunk* chunk = self->m_mapChunks[i];
-
-            if (!chunk) {
+        bind::ExtraLayers* slot = nullptr;
+        for (uint32_t m = 0; m < chunkCount; ++m)
+        {
+            CMapChunk* chunk = self->m_mapChunks[m];
+            if (!chunk)
                 continue;
+            // The chunk's area: the first parent link, as the client reads it (a precondition that it is there).
+            auto* area = static_cast<CMapArea*>(const_cast<void*>(bind::AreaOf(chunk)));
+            const bool second = m == 1;
+
+            // The render chunk's slot in the extra layer table, taken at the first chunk (tried again at the
+            // second when the table was full).
+            if (!slot)
+            {
+                slot = bind::BeginExtraLayers(self, area);
+                if (!slot)
+                    WarnDropped("the extra layer table is full: layers past the fourth are not kept");
             }
 
-            CMapArea* area = static_cast<CMapArea*>(TSList_CMapBaseObjLink_TSGetExplicitLink_Head(&(chunk->m_parentLinkList))->m_ref);
-            // A split tile's root header counts no layers: its _tex0 MCLY does.
-            const uint32_t layerCount = bind::LayerCount(chunk);
-
-            if (!extra && !(extra = bind::BeginExtraLayers(self, area)) && bind::FirstDrop()) {
-                wxl::Log::Warn("terrain: the extra layer table is full: layers past four are not kept");
-            }
-
-            if (!layerCount) {
-                continue;
-            }
-
-            SMLayer* layer = chunk->m_layers;
-
-            for (uint32_t j = 0; j < layerCount && j < bind::kLayers; j++, layer++) {
-                // The pair's second chunk gives no texture twice: one already kept beside is left out here.
-                if (i != 0 && KeptAlready(extra, layer)) {
+            const uint32_t count = bind::LayerCount(chunk);
+            for (uint32_t k = 0; k < count; ++k)
+            {
+                if (k >= bind::kLayers)
+                {
+                    bind::DropLayer();
+                    WarnDropped("a map chunk holds more than eight layers: the extra ones are not drawn");
                     continue;
                 }
-                // Past the client's four, a layer (not one the pair shares) is kept for the second pass.
-                if (self->m_layersCount >= bind::kClientLayers && !SharedLayer(self, layer, i != 0)) {
-                    Keep(extra, layer, i);
+                SMLayer* layer = &chunk->m_layers[k];
+                // A pair's second chunk adds nothing for a texture already kept beside the render chunk.
+                if (second && AlreadyKept(slot, layer->m_textureId))
+                    continue;
+                // The render chunk is full: kept beside it, unless the second chunk shares one of its textures (the
+                // client's CreateLayer then skips it, writing nothing).
+                if (self->m_layersCount >= bind::kClientLayers && !(second && InRenderChunk(self, layer->m_textureId)))
+                {
+                    Keep(slot, static_cast<uint8_t>(m), layer);
                     continue;
                 }
-                stock::CMapRenderChunk_CreateLayer(self, nullptr, area, layer, i != 0);
-            }
-            for (uint32_t j = bind::kLayers; j < layerCount; j++) {
-                Keep(nullptr, layer, i);   // more than a map chunk can hold: counted, not drawn
+                CreateLayer(self, nullptr, area, layer, second ? 1 : 0);
             }
         }
 
-        self->m_renderFlags |= 0x20;
+        self->m_renderFlags = static_cast<int16_t>(self->m_renderFlags | kLayerTexturesDirty);
     }
 }

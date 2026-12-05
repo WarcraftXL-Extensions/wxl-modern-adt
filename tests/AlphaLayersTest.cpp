@@ -362,6 +362,8 @@ namespace
     }
 }
 
+#include "CleanroomLayersTest.inl"
+
 int main(int argc, char** argv)
 {
     std::setvbuf(stdout, nullptr, _IONBF, 0);
@@ -382,5 +384,6 @@ int main(int argc, char** argv)
     fake::Install(reinterpret_cast<const void*>(&native::CMapArea_AsyncCallback));
     harness::Install();
     Run();
+    CleanroomLayers();
     return test::Result();
 }

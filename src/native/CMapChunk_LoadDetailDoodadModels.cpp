@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// CMapChunk::LoadDetailDoodadModels on the layers a chunk holds (a split tile's in its _tex0) and the doodads its table has.
+// CMapChunk::LoadDetailDoodadModels replaced whole: asks for the models of the ground clutter that a chunk's layers name
+// through their ground effect (GroundEffectTexture.dbc), and says whether they are all loaded. Every layer the chunk
+// holds is read (bind::LayerCount: a split tile's _tex0); a doodad the client's doodad list does not hold is skipped.
 
-
-#include "client/Types.hpp"
 #include "bind/ChunkLayers.hpp"
 #include "bind/GroundEffects.hpp"
+#include "native/Natives.hpp"
 
-#include <new>
-#include <typeinfo>
 #include "wxl/offsets/CDetailDoodad.hpp"
 #include "wxl/offsets/free/G.hpp"
+
+#include <cstdint>
 
 namespace wxl_modern_adt::native
 {
@@ -17,52 +18,40 @@ namespace wxl_modern_adt::native
 
     namespace
     {
-        namespace stock
+        namespace off = ::wxl::offsets;
+
+        // The client's model load of a doodad of its list (cdecl): starts the load when needed, non-zero once loaded.
+        inline const auto LoadModel = reinterpret_cast<int32_t(__cdecl*)(uint32_t)>(off::CDetailDoodad::LoadModel);
+
+        /// The ground effect record of an effect id, or null (0, outside the table's ids, or no record).
+        const GroundEffectTextureRec* EffectRecord(const WowClientDB_GroundEffectTextureRec& table, int32_t id)
         {
-            inline const auto CDetailDoodad_LoadModel = reinterpret_cast<int32_t(__cdecl*)(uint32_t)>(::wxl::offsets::CDetailDoodad::LoadModel);
-            inline auto& g_groundEffectTextureDB = *reinterpret_cast<WowClientDB_GroundEffectTextureRec*>(::wxl::offsets::g_groundEffectTextureDB);
+            if (id == 0 || id < table.m_minID || id > table.m_maxID)
+                return nullptr;
+            // Unsigned: the distance from the lowest id cannot overflow.
+            return table.m_recordsById[static_cast<uint32_t>(id) - static_cast<uint32_t>(table.m_minID)];
         }
     }
 
-    // WowClientDB<GroundEffectTextureRec>::GetRecord, inlined in Wow.exe: a function of its own here.
-    static GroundEffectTextureRec * __cdecl WowClientDB_GroundEffectTextureRec_GetRecord(WowClientDB_GroundEffectTextureRec* self, int32_t id)
+    int32_t __fastcall CMapChunk_LoadDetailDoodadModels(CMapChunk* self, void* /*edx*/)
     {
-        using T [[maybe_unused]] = GroundEffectTextureRec;
-        if (id < self->m_minID || id > self->m_maxID) {
-            return nullptr;
-        }
-
-        return self->m_recordsById[id - self->m_minID];
-    }
-
-    // CMapChunk::LoadDetailDoodadModels, Wow.exe 0x007D05F0 (thiscall).
-    int32_t __fastcall CMapChunk_LoadDetailDoodadModels(CMapChunk* self, void* /* edx */)
-    {
-        int32_t loaded = 1;
-        // The layers behind m_layers (a split tile's root header counts none).
-        const uint32_t layerCount = bind::LayerCount(self);
-
-        for (uint32_t i = 0; i < layerCount; i++) {
-            int32_t effectId = self->m_layers[i].m_offectId;
-
-            if (!effectId) {
+        const auto& table = *reinterpret_cast<const WowClientDB_GroundEffectTextureRec*>(off::g_groundEffectTextureDB);
+        int32_t ready = 1;
+        const uint32_t count = bind::LayerCount(self);
+        for (uint32_t k = 0; k < count; ++k)
+        {
+            const GroundEffectTextureRec* record = EffectRecord(table, static_cast<int32_t>(self->m_layers[k].m_offectId));
+            if (!record)
                 continue;
-            }
-
-            GroundEffectTextureRec* record = WowClientDB_GroundEffectTextureRec_GetRecord(&(stock::g_groundEffectTextureDB), effectId);
-
-            if (!record) {
-                continue;
-            }
-
-            for (uint32_t j = 0; j < 4; j++) {
-                // A doodad the client's table lacks is none (the client reads past its list, or waits on it for ever).
-                if (record->m_doodadID[j] && bind::HasDoodad(record->m_doodadID[j]) && !stock::CDetailDoodad_LoadModel(record->m_doodadID[j])) {
-                    loaded = 0;
-                }
+            for (const int32_t doodad : record->m_doodadID)
+            {
+                const uint32_t id = static_cast<uint32_t>(doodad);
+                if (id == 0 || !bind::HasDoodad(id))
+                    continue;
+                if (!LoadModel(id))
+                    ready = 0;
             }
         }
-
-        return loaded;
+        return ready;
     }
 }
