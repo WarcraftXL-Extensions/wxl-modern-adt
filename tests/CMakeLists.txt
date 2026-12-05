@@ -110,6 +110,10 @@ wxl_add_stock_test(wxl-modern-adt-map-obj-scale SOURCES MapObjScaleTest.cpp ${WX
 target_include_directories(wxl-modern-adt-map-obj-scale PRIVATE "${PROJECT_SOURCE_DIR}/src")
 set(WXL_STOCK_MODF "$ENV{WXL_STOCK_MODF}" CACHE FILEPATH "The client's own MODF records (64 bytes each, end to end)")
 set_tests_properties(wxl-modern-adt-map-obj-scale PROPERTIES ENVIRONMENT "WXL_STOCK_MODF=${WXL_STOCK_MODF}")
+# The map file's load beside Wow.exe's own: the client's layout and its global map object the same, bit for bit; a
+# newer map's differences and the edge cases on the native alone (skipped without $WXL_WOW_EXE).
+wxl_add_stock_test(wxl-modern-adt-wdt SOURCES CleanroomWdtTest.cpp ${WXL_MODERN_ADT_NATIVE} LINK WarcraftXL::sdk)
+target_include_directories(wxl-modern-adt-wdt PRIVATE "${PROJECT_SOURCE_DIR}/src")
 
 # A split tile's doodads made when the client could draw them, on made-up tiles: by distance, in file order, the map's
 # sorted order, the per-frame cap, the loading screen, the guard, lifetimes (skipped without $WXL_WOW_EXE).

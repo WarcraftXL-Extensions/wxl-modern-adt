@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The placement makers' shared steps (native/MapObjDefs.hpp), as Wow.exe rounds them.
+// The pieces of a CMapObjDef placement shared by the map file's global object, the tiles' placements and the far ones:
+// names and sets, the matrix from position and rotation (degrees) with its inverse, the optional scale, the bounding
+// sphere of the box. The float steps are written in doubles with a float cast where a value is stored, so that they
+// round as the x87 does at 53-bit precision (native/X87.hpp).
 
-#include "client/Types.hpp"
-#include "bind/MapObjScale.hpp"
 #include "native/MapObjDefs.hpp"
+
+#include "bind/MapObjScale.hpp"
 #include "native/X87.hpp"
 
 #include "wxl/offsets/C44Matrix.hpp"
@@ -16,93 +19,78 @@ namespace wxl_modern_adt::native
     {
         namespace stock
         {
-            inline const auto C44Matrix_RotateAroundZ = reinterpret_cast<void(__fastcall*)(C44Matrix*, void*, float)>(::wxl::offsets::C44Matrix::RotateAroundZ);
-            inline const auto C44Matrix_RotateAroundY = reinterpret_cast<void(__fastcall*)(C44Matrix*, void*, float)>(::wxl::offsets::C44Matrix::RotateAroundY);
-            inline const auto C44Matrix_RotateAroundX = reinterpret_cast<void(__fastcall*)(C44Matrix*, void*, float)>(::wxl::offsets::C44Matrix::RotateAroundX);
-            inline const auto C44Matrix_AffineInverse = reinterpret_cast<C44Matrix*(__fastcall*)(C44Matrix*, void*, C44Matrix*)>(::wxl::offsets::C44Matrix::AffineInverse);
-            inline const auto C44Matrix_Scale = reinterpret_cast<void(__fastcall*)(C44Matrix*, void*, float)>(::wxl::offsets::C44Matrix::Scale_4C1BF0);
-            inline const auto C44Matrix_AffineInverseScaled = reinterpret_cast<C44Matrix*(__fastcall*)(C44Matrix*, void*, C44Matrix*, float)>(::wxl::offsets::C44Matrix::AffineInverse_4C30A0);
+            namespace off = ::wxl::offsets;
+            // The client's C44Matrix methods, thiscall: the matrix in ecx (edx unused), the rest on the stack.
+            inline const auto RotateAroundZ = reinterpret_cast<void(__fastcall*)(C44Matrix*, void*, float)>(off::C44Matrix::RotateAroundZ);
+            inline const auto RotateAroundY = reinterpret_cast<void(__fastcall*)(C44Matrix*, void*, float)>(off::C44Matrix::RotateAroundY);
+            inline const auto RotateAroundX = reinterpret_cast<void(__fastcall*)(C44Matrix*, void*, float)>(off::C44Matrix::RotateAroundX);
+            inline const auto AffineInverse =
+                reinterpret_cast<C44Matrix*(__fastcall*)(const C44Matrix*, void*, C44Matrix*)>(off::C44Matrix::AffineInverse);
+            inline const auto Scale = reinterpret_cast<void(__fastcall*)(C44Matrix*, void*, float)>(off::C44Matrix::Scale_4C1BF0);
+            inline const auto ScaledAffineInverse =
+                reinterpret_cast<C44Matrix*(__fastcall*)(const C44Matrix*, void*, C44Matrix*, float)>(off::C44Matrix::AffineInverse_4C30A0);
         }
+
+        /// Degrees to radians, as a float constant.
+        constexpr float kDegreesToRadians = 0.017453292f;
+        /// Half a turn added to the rotation about Z, as a float constant.
+        constexpr float kHalfTurn = 3.1415927f;
+
+        bool HasScale(float scale) { return scale != 0.0f && scale != 1.0f; }
+
+        /// The identity with `position` as its translation row.
+        C44Matrix Translation(const C3Vector& position)
+        {
+            C44Matrix m{};
+            m.a0 = m.b1 = m.c2 = m.d3 = 1.0f;
+            m.d0 = position.x;
+            m.d1 = position.y;
+            m.d2 = position.z;
+            return m;
+        }
+
+        /// A half of the sum of two floats, kept in double until it is stored.
+        float Middle(float low, float high) { return static_cast<float>((static_cast<double>(low) + high) * 0.5); }
     }
 
-    // C44Matrix::operator=, inlined in Wow.exe: a function of its own here.
-    static C44Matrix & __cdecl C44Matrix_op_set(C44Matrix* self, const C44Matrix & m)
+    void PlaceMapObjDef(CMapObjDef* def, const C3Vector& rotation, uint32_t nameId, uint16_t doodadSet, uint16_t nameSet, float scale)
     {
-        self->a0 = m.a0;
-        self->a1 = m.a1;
-        self->a2 = m.a2;
-        self->a3 = m.a3;
-        self->b0 = m.b0;
-        self->b1 = m.b1;
-        self->b2 = m.b2;
-        self->b3 = m.b3;
-        self->c0 = m.c0;
-        self->c1 = m.c1;
-        self->c2 = m.c2;
-        self->c3 = m.c3;
-        self->d0 = m.d0;
-        self->d1 = m.d1;
-        self->d2 = m.d2;
-        self->d3 = m.d3;
-        return *self;
-    }
+        def->m_flags = static_cast<MapObjFlag>(0);
+        def->m_nameId = static_cast<int32_t>(nameId);
+        def->m_doodadSet = doodadSet;
+        def->m_nameSet = nameSet;
+        def->m_objectGuid.m_guid = 0;
+        for (uint16_t& set : def->m_doodadSetOverrides)
+            set = 0;
 
-    void PlaceMapObjDef(CMapObjDef* mapObjDef, const C3Vector& rotation, uint32_t nameId, uint16_t doodadSet, uint16_t nameSet, float scale)
-    {
-        float rotX = rotation.z * 0.017453292f;
-        float rotY = rotation.x * 0.017453292f;
+        // Z: the exact product (a float times a float fits a double) plus half a turn, rounded once. Y and X: each
+        // product rounded to float.
+        const float aroundZ = static_cast<float>(static_cast<double>(rotation.y) * kDegreesToRadians + static_cast<double>(kHalfTurn));
+        const float aroundY = static_cast<float>(static_cast<double>(rotation.x) * kDegreesToRadians);
+        const float aroundX = static_cast<float>(static_cast<double>(rotation.z) * kDegreesToRadians);
+        def->m_mat = Translation(def->m_position);
+        stock::RotateAroundZ(&def->m_mat, nullptr, aroundZ);
+        stock::RotateAroundY(&def->m_mat, nullptr, aroundY);
+        stock::RotateAroundX(&def->m_mat, nullptr, aroundX);
 
-        mapObjDef->m_flags = static_cast<MapObjFlag>(0);
-        mapObjDef->m_nameId = nameId;
-        mapObjDef->m_doodadSet = doodadSet;
-        mapObjDef->m_nameSet = nameSet;
-        mapObjDef->m_objectGuid = WOWGUID();
-        mapObjDef->m_doodadSetOverrides[0] = 0;
-        mapObjDef->m_doodadSetOverrides[1] = 0;
-        mapObjDef->m_doodadSetOverrides[2] = 0;
-
-        mapObjDef->m_mat.d3 = 1.0f;
-        mapObjDef->m_mat.c2 = 1.0f;
-        mapObjDef->m_mat.b1 = 1.0f;
-        mapObjDef->m_mat.a0 = 1.0f;
-        mapObjDef->m_mat.d2 = 0.0f;
-        mapObjDef->m_mat.d1 = 0.0f;
-        mapObjDef->m_mat.d0 = 0.0f;
-        mapObjDef->m_mat.c3 = 0.0f;
-        mapObjDef->m_mat.c1 = 0.0f;
-        mapObjDef->m_mat.c0 = 0.0f;
-        mapObjDef->m_mat.b3 = 0.0f;
-        mapObjDef->m_mat.b2 = 0.0f;
-        mapObjDef->m_mat.b0 = 0.0f;
-        mapObjDef->m_mat.a3 = 0.0f;
-        mapObjDef->m_mat.a2 = 0.0f;
-        mapObjDef->m_mat.a1 = 0.0f;
-        mapObjDef->m_mat.d0 = mapObjDef->m_position.x;
-        mapObjDef->m_mat.d1 = mapObjDef->m_position.y;
-        mapObjDef->m_mat.d2 = mapObjDef->m_position.z;
-        // rotZ + pi with the product unrounded, as Wow.exe keeps it on the x87 (native/X87.hpp).
-        stock::C44Matrix_RotateAroundZ(&(mapObjDef->m_mat), nullptr, static_cast<float>(static_cast<double>(0.017453292f) * rotation.y + 3.1415927f));
-        stock::C44Matrix_RotateAroundY(&(mapObjDef->m_mat), nullptr, rotY);
-        stock::C44Matrix_RotateAroundX(&(mapObjDef->m_mat), nullptr, rotX);
-
-        if (scale != 0.0f && scale != 1.0f) {
-            ScalePlacement(mapObjDef, scale);
+        if (HasScale(scale))
+        {
+            ScalePlacement(def, scale);
             return;
         }
-
-        C44Matrix_op_set(&(mapObjDef->m_invMat), [&] { C44Matrix wxl_r; stock::C44Matrix_AffineInverse((C44Matrix*)(&(mapObjDef->m_mat)), nullptr, &wxl_r); return wxl_r; }());
-    }
-
-    void ScalePlacement(CMapObjDef* mapObjDef, float scale)
-    {
-        if (scale == 0.0f || scale == 1.0f) {
-            return;
-        }
-
-        stock::C44Matrix_Scale(&mapObjDef->m_mat, nullptr, scale);
         C44Matrix inverse;
-        stock::C44Matrix_AffineInverseScaled(&mapObjDef->m_mat, nullptr, &inverse, scale);
-        mapObjDef->m_invMat = inverse;
+        stock::AffineInverse(&def->m_mat, nullptr, &inverse);
+        def->m_invMat = inverse;
+    }
+
+    void ScalePlacement(CMapObjDef* def, float scale)
+    {
+        if (!HasScale(scale))
+            return;
+        stock::Scale(&def->m_mat, nullptr, scale);
+        C44Matrix inverse;
+        stock::ScaledAffineInverse(&def->m_mat, nullptr, &inverse, scale);
+        def->m_invMat = inverse;
     }
 
     float PlacementScale(uint16_t flags, uint16_t scale)
@@ -110,11 +98,13 @@ namespace wxl_modern_adt::native
         return g_mapObjScale ? bind::FileMapObjScale(flags, scale) : 0.0f;
     }
 
-    void SphereOfBox(CMapObjDef* mapObjDef)
+    void SphereOfBox(CMapObjDef* def)
     {
-        mapObjDef->m_sphere.c.x = (mapObjDef->m_bbox.b.x + mapObjDef->m_bbox.t.x) * 0.5f;
-        mapObjDef->m_sphere.c.y = (mapObjDef->m_bbox.t.y + mapObjDef->m_bbox.b.y) * 0.5f;
-        mapObjDef->m_sphere.c.z = 0.5f * (mapObjDef->m_bbox.t.z + mapObjDef->m_bbox.b.z);
-        mapObjDef->m_sphere.r = x87::CornerDistance(mapObjDef->m_bbox.t, mapObjDef->m_sphere.c);
+        const CAaBox& box = def->m_bbox;
+        CAaSphere& sphere = def->m_sphere;
+        sphere.c.x = Middle(box.b.x, box.t.x);
+        sphere.c.y = Middle(box.b.y, box.t.y);
+        sphere.c.z = Middle(box.b.z, box.t.z);
+        sphere.r = x87::CornerDistance(box.t, sphere.c);
     }
 }
