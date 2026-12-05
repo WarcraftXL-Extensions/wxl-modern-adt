@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// CMapChunk::CreateDetailDoodads on the layers, effect maps and 8x8 holes where the files keep them.
+// CMapChunk::CreateDetailDoodads replaced whole: a chunk's detail doodads (ground clutter). Cells are drawn at random
+// from a seed of the chunk's place; each new cell gets its four triangles' planes and colour gradients in the client's
+// statics. Each drawn cell then hands the doodads of its predominant layer's ground effect to the chunk's batches, with
+// place, turn, size, normal, triangle and colour. Layers, no-doodad cells and 8x8 holes are read where newer files keep
+// them; a layer past the chunk's count and a doodad the client's list lacks are left out. Counts are logged.
+// Float steps follow Wow.exe's x87 at double precision: doubles where it keeps a value, a float cast where it stores.
 
-
-#include "client/Types.hpp"
 #include "bind/ChunkLayers.hpp"
 #include "bind/GroundEffects.hpp"
 #include "limits/Holes.hpp"
 #include "native/Natives.hpp"
 
 #include "wxl/Log.hpp"
-
-#include <new>
-#include <span>
-#include <typeinfo>
 #include "wxl/offsets/C4Plane.hpp"
 #include "wxl/offsets/CDetailDoodad.hpp"
 #include "wxl/offsets/CDetailDoodadInst.hpp"
@@ -24,6 +23,9 @@
 #include "wxl/offsets/free/G.hpp"
 #include "wxl/offsets/free/S.hpp"
 
+#include <cmath>
+#include <cstdint>
+
 namespace wxl_modern_adt::native
 {
     using namespace wxl_modern_adt::client;
@@ -32,405 +34,365 @@ namespace wxl_modern_adt::native
     {
         namespace stock
         {
-            inline const auto CRandom_uint32 = reinterpret_cast<uint32_t(__cdecl*)(CRndSeed &)>(::wxl::offsets::CRandom::uint32);
-            inline const auto CDetailDoodad_AllocInst = reinterpret_cast<CDetailDoodadInst *(__cdecl*)()>(::wxl::offsets::CDetailDoodad::AllocInst);
-            inline const auto C4Plane_From3Pos = reinterpret_cast<void(__fastcall*)(C4Plane*, void*, const C3Vector &, const C3Vector &, const C3Vector &)>(::wxl::offsets::C4Plane::From3Pos);
-            inline const auto CDetailDoodadInst_AddDoodad = reinterpret_cast<void(__fastcall*)(CDetailDoodadInst*, void*, uint32_t, const C3Vector &, float, float, const C3Vector &, uint16_t, const CImVector &)>(::wxl::offsets::CDetailDoodadInst::AddDoodad);
-            inline auto& CWorld_detailDoodadTest = *reinterpret_cast<int32_t*>(::wxl::offsets::CWorld::detailDoodadTest);
-            inline auto& CMapChunk_s_detailStaticsBuilt = *reinterpret_cast<uint32_t*>(::wxl::offsets::CMapChunk::s_detailStaticsBuilt);
-            inline C4Plane* const CMapChunk_s_planes = reinterpret_cast<C4Plane*>(::wxl::offsets::CMapChunk::s_planes);
-            inline C3Vector* const CMapChunk_s_colorBase = reinterpret_cast<C3Vector*>(::wxl::offsets::CMapChunk::s_colorBase);
-            inline C3Vector* const CMapChunk_s_colorEdgeA = reinterpret_cast<C3Vector*>(::wxl::offsets::CMapChunk::s_colorEdgeA);
-            inline C3Vector* const CMapChunk_s_colorEdgeB = reinterpret_cast<C3Vector*>(::wxl::offsets::CMapChunk::s_colorEdgeB);
-            inline auto& World_s_detailDoodadDensity = *reinterpret_cast<int32_t*>(::wxl::offsets::World::s_detailDoodadDensity);
-            inline C2iVector* const CMapChunk_s_cells = reinterpret_cast<C2iVector*>(::wxl::offsets::CMapChunk::s_cells);
-            inline C3Vector* const CMap_s_subchunkCoords = reinterpret_cast<C3Vector*>(::wxl::offsets::CMap::s_subchunkCoords);
-            inline int32_t* const CMap_s_subchunkIndices = reinterpret_cast<int32_t*>(::wxl::offsets::CMap::s_subchunkIndices);
-            inline int32_t* const CMap_s_fanIndices = reinterpret_cast<int32_t*>(::wxl::offsets::CMap::s_fanIndices);
-            inline const uint16_t* const s_bitMask = reinterpret_cast<const uint16_t*>(::wxl::offsets::s_bitMask);
-            inline const uint32_t* const s_bitShift = reinterpret_cast<const uint32_t*>(::wxl::offsets::s_bitShift);
-            inline uint32_t* const CMap_s_holeMask = reinterpret_cast<uint32_t*>(::wxl::offsets::CMap::s_holeMask);
-            inline uint16_t* const CMap_s_2bitSplatMask = reinterpret_cast<uint16_t*>(::wxl::offsets::CMap::s_2bitSplatMask);
-            inline uint32_t* const CMap_s_2bitSplatShft = reinterpret_cast<uint32_t*>(::wxl::offsets::CMap::s_2bitSplatShft);
-            inline auto& g_groundEffectTextureDB = *reinterpret_cast<WowClientDB_GroundEffectTextureRec*>(::wxl::offsets::g_groundEffectTextureDB);
-            inline auto& CDetailDoodad_s_doodadList = *reinterpret_cast<TSGrowableArray_CDetailDoodadData_ptr*>(::wxl::offsets::CDetailDoodad::s_doodadList);
+            namespace off = ::wxl::offsets;
+            inline const auto Random = reinterpret_cast<uint32_t(__cdecl*)(CRndSeed*)>(off::CRandom::uint32);
+            inline const auto AllocInst = reinterpret_cast<CDetailDoodadInst*(__cdecl*)()>(off::CDetailDoodad::AllocInst);
+            // C4Plane::From3Pos (thiscall on the plane): the three points.
+            inline const auto PlaneFrom3Pos = reinterpret_cast<void(__fastcall*)(C4Plane*, void*, const C3Vector*, const C3Vector*,
+                                                                                 const C3Vector*)>(off::C4Plane::From3Pos);
+            // CDetailDoodadInst::AddDoodad (thiscall on the instance): id, place, turn, size, normal, triangle, colour.
+            inline const auto AddDoodad =
+                reinterpret_cast<void(__fastcall*)(CDetailDoodadInst*, void*, uint32_t, const C3Vector*, float, float, const C3Vector*,
+                                                   uint16_t, const CImVector*)>(off::CDetailDoodadInst::AddDoodad);
+
+            template <class T>
+            T* At(uintptr_t address)
+            {
+                return reinterpret_cast<T*>(address);
+            }
+
+            // The client's tables of a cell's corners and triangles (each triangle a pair of corners and a pair of
+            // vertex steps from the cell's corner in the grid of 17), and its per-column bit tables.
+            inline const C3Vector* CellCorners() { return At<const C3Vector>(off::CMap::s_subchunkCoords); }
+            inline const uint32_t* TriangleCorners() { return At<const uint32_t>(off::CMap::s_subchunkIndices); }
+            inline const uint32_t* TriangleVertices() { return At<const uint32_t>(off::CMap::s_fanIndices); }
+            inline const uint16_t* NoDoodadMask() { return At<const uint16_t>(off::s_bitMask); }
+            inline const uint32_t* NoDoodadShift() { return At<const uint32_t>(off::s_bitShift); }
+            inline const uint32_t* HoleMask() { return At<const uint32_t>(off::CMap::s_holeMask); }
+            inline const uint16_t* LayerMask() { return At<const uint16_t>(off::CMap::s_2bitSplatMask); }
+            inline const uint32_t* LayerShift() { return At<const uint32_t>(off::CMap::s_2bitSplatShft); }
+        }
+
+        constexpr float kCell = 4.1666665f;
+        constexpr float kHalfCell = 2.0833333f;
+        constexpr float kShadowScale = 1.92f;
+        constexpr float kPi = 3.1415927f;
+        constexpr float kSizeSpread = 0.33f;
+        constexpr float kSteepest = 0.4f;
+        constexpr uint32_t kTriangles = 256;
+        constexpr int32_t kDefaultDensity = 8;
+        constexpr int32_t kWhiteFlag = 0x2;
+        constexpr uint32_t kTrackedMissing = 16;
+        constexpr uint32_t kLogEvery = 512;
+
+        /// The nearest integer, ties to even, as the x87 stores it: 0x80000000 for NaN and out of range.
+        int32_t NearestInt(double v)
+        {
+            const double r = std::nearbyint(v);
+            return r >= -2147483648.0 && r <= 2147483647.0 ? static_cast<int32_t>(r) : INT32_MIN;
+        }
+
+        /// The generator's seed of a chunk: its cell offset folded into 32 bits.
+        CRndSeed SeedOf(const CMapChunk* chunk)
+        {
+            const uint32_t s = static_cast<uint32_t>(chunk->m_cOffset.x) | static_cast<uint32_t>(chunk->m_cOffset.y) << 16;
+            CRndSeed seed;
+            seed.rndacc = s;
+            seed.rndvls = (s % 59) << 10 | (s % 61) << 2 | (s % 53) << 18 | (s % 47) << 26;
+            return seed;
+        }
+
+        /// A draw as a float of [-1, 1]: the low 23 bits a mantissa of [1, 2), the high bit its side.
+        float SignedDraw(CRndSeed& seed)
+        {
+            const uint32_t bits = stock::Random(&seed);
+            const float unit = std::bit_cast<float>(0x3F800000u | (bits & 0x007FFFFFu));
+            return (bits & 0x80000000u) ? 2.0f - unit : unit - 2.0f;
+        }
+
+        /// The statics' first clearing, once a process, each table behind its own bit of the guard.
+        void ClearStatics()
+        {
+            namespace off = ::wxl::offsets;
+            uint32_t& built = *stock::At<uint32_t>(off::CMapChunk::s_detailStaticsBuilt);
+            if (!(built & 0x1))
+            {
+                built |= 0x1;
+                C4Plane* planes = stock::At<C4Plane>(off::CMapChunk::s_planes);
+                for (uint32_t i = 0; i < kTriangles; ++i)
+                    planes[i].n = {0.0f, 0.0f, 1.0f}, planes[i].d = 0.0f;
+            }
+            if (!(built & 0x2))
+            {
+                built |= 0x2;
+                C2iVector* cells = stock::At<C2iVector>(off::CMapChunk::s_cells);
+                for (uint32_t i = 0; i < kTriangles; ++i)
+                    cells[i] = {0, 0};
+            }
+            const uintptr_t colours[3] = {off::CMapChunk::s_colorBase, off::CMapChunk::s_colorEdgeA, off::CMapChunk::s_colorEdgeB};
+            for (uint32_t t = 0; t < 3; ++t)
+                if (!(built & (0x4u << t)))
+                {
+                    built |= 0x4u << t;
+                    C3Vector* table = stock::At<C3Vector>(colours[t]);
+                    for (uint32_t i = 0; i < kTriangles; ++i)
+                        table[i] = {0.0f, 0.0f, 0.0f};
+                }
+        }
+
+        /// Twice the red, green and blue of vertex colour `to` less those of `from` (BGRA words).
+        C3Vector Doubled(uint32_t to, uint32_t from)
+        {
+            const auto channel = [&](uint32_t shift) {
+                const int32_t delta = static_cast<int32_t>(to >> shift & 0xFF) - static_cast<int32_t>(from >> shift & 0xFF);
+                return static_cast<float>(2 * delta);
+            };
+            return {channel(16), channel(8), channel(0)};
+        }
+
+        /// The planes and colour gradients of cell (col, row)'s four triangles.
+        void BuildCell(const CMapChunk* chunk, uint32_t col, uint32_t row)
+        {
+            namespace off = ::wxl::offsets;
+            const C3Vector* corners = stock::CellCorners();
+            const uint32_t* pairs = stock::TriangleCorners();
+            const uint32_t* steps = stock::TriangleVertices();
+            const double offX = static_cast<double>(row) * static_cast<double>(-kCell);
+            const double offY = static_cast<double>(col) * static_cast<double>(-kCell);
+            const float offXf = static_cast<float>(offX), offYf = static_cast<float>(offY);
+            const uint32_t corner = 17 * row + col, inner = corner + 9;
+            const uint32_t cell = col + 8 * row;
+
+            C3Vector centre;
+            centre.x = static_cast<float>(corners[4].x + offX);
+            centre.y = static_cast<float>(corners[4].y + offY);
+            centre.z = chunk->m_height[inner];
+            for (uint32_t j = 0; j < 4; ++j)
+            {
+                const C3Vector& ca = corners[pairs[2 * j]];
+                const C3Vector& cb = corners[pairs[2 * j + 1]];
+                const uint32_t va = corner + steps[2 * j], vb = corner + steps[2 * j + 1];
+                // The first triangle adds the offsets as computed, the others as stored.
+                const double dx = j == 0 ? offX : offXf, dy = j == 0 ? offY : offYf;
+                C3Vector a, b;
+                a.x = static_cast<float>(ca.x + dx), a.y = static_cast<float>(ca.y + dy), a.z = chunk->m_height[va];
+                b.x = static_cast<float>(cb.x + dx), b.y = static_cast<float>(cb.y + dy), b.z = chunk->m_height[vb];
+                const uint32_t tri = 4 * cell + j;
+                stock::PlaneFrom3Pos(&stock::At<C4Plane>(off::CMapChunk::s_planes)[tri], nullptr, &centre, &b, &a);
+                if (const uint32_t* shade = chunk->m_vertexShading)
+                {
+                    stock::At<C3Vector>(off::CMapChunk::s_colorBase)[tri] = Doubled(shade[inner], 0);
+                    stock::At<C3Vector>(off::CMapChunk::s_colorEdgeA)[tri] = Doubled(shade[va], shade[inner]);
+                    stock::At<C3Vector>(off::CMapChunk::s_colorEdgeB)[tri] = Doubled(shade[vb], shade[va]);
+                }
+            }
+        }
+
+        /// A cell the client's or the file's maps keep bare: no-doodad bit, or hole.
+        bool Bare(const CMapChunk* chunk, uint32_t col, uint32_t row)
+        {
+            const uint8_t cells = bind::NoDoodadCells(chunk)[row];
+            if ((cells & stock::NoDoodadMask()[col]) >> (stock::NoDoodadShift()[col] & 31))
+                return true;
+            const SMChunk* header = chunk->m_header;
+            if (g_groundEffects.holes)
+                return limits::IsHole(header, header->m_flags, header->m_holes, stock::HoleMask(), static_cast<int>(row),
+                                      static_cast<int>(col));
+            return (header->m_holes & stock::HoleMask()[4 * (row / 2) + col / 2]) != 0;
+        }
+
+        /// The layer cell (col, row) is mostly drawn with: a split tile's eight, else the client's 2-bit map.
+        uint32_t CellLayer(const CMapChunk* chunk, const uint16_t* extra, uint32_t col, uint32_t row)
+        {
+            if (extra)
+                return bind::PredominantLayer(chunk, extra, static_cast<int>(row), static_cast<int>(col));
+            const uint16_t word = reinterpret_cast<const uint16_t*>(chunk->m_lowQualityTexMap)[row];
+            return (word & stock::LayerMask()[col]) >> (stock::LayerShift()[col] & 31);
+        }
+
+        /// The ground effect record of an id, or null when the client's table has no row for it.
+        const GroundEffectTextureRec* EffectRecord(int32_t id)
+        {
+            const auto& db = *stock::At<const WowClientDB_GroundEffectTextureRec>(::wxl::offsets::g_groundEffectTextureDB);
+            if (id < db.m_minID || id > db.m_maxID || !db.m_recordsById)
+                return nullptr;
+            return db.m_recordsById[static_cast<uint32_t>(id) - static_cast<uint32_t>(db.m_minID)];
+        }
+
+        /// A colour channel from its triangle's gradient at (g, h), doubled values clamped to 255.
+        uint8_t Channel(float base, float edgeA, float edgeB, float g, double gh)
+        {
+            float value = static_cast<float>(static_cast<double>(edgeA) * g + base + static_cast<double>(edgeB) * gh);
+            if (value > 255.0f)
+                value = 255.0f;
+            return static_cast<uint8_t>(NearestInt(static_cast<double>(value) - 0.5) & 0xFF);
+        }
+
+        /// A shadow map coordinate (0 to 63) of a place `along` a cell's side and `cellStart` its cell's start.
+        uint32_t ShadowCoord(double along, float cellStart)
+        {
+            const float scaled = static_cast<float>((along + cellStart) * static_cast<double>(kShadowScale));
+            return static_cast<uint32_t>(NearestInt(static_cast<double>(scaled) - 0.5));
+        }
+
+        struct Counts
+        {
+            uint64_t chunks = 0, cellsWithRow = 0, cellsWithoutRow = 0, added = 0, emptySlots = 0, missingIds = 0, steep = 0;
+        };
+        Counts g_total;
+        uint32_t g_missingSeen[kTrackedMissing];
+        uint32_t g_missingSeenCount = 0;
+
+        /// Warns once for each of the first doodad ids the client's list lacks.
+        void WarnMissing(uint32_t id, int32_t effect)
+        {
+            for (uint32_t i = 0; i < g_missingSeenCount; ++i)
+                if (g_missingSeen[i] == id)
+                    return;
+            if (g_missingSeenCount == kTrackedMissing)
+                return;
+            g_missingSeen[g_missingSeenCount++] = id;
+            wxl::Log::Warn("ground effects: doodad {} of ground effect {} is not in the client's doodad list: left out", id, effect);
         }
     }
 
-    // C3Vector::C3Vector, inlined in Wow.exe: a function of its own here.
-    static void __cdecl C3Vector_ctor(C3Vector* self)
+    // CMapChunk::CreateDetailDoodads (thiscall: the chunk in ecx).
+    void __fastcall CMapChunk_CreateDetailDoodads(CMapChunk* self, void* /*edx*/)
     {
-        self->x = 0.0f;
-        self->y = 0.0f;
-        self->z = 0.0f;
-    }
-
-    // C3Vector::C3Vector, inlined in Wow.exe: a function of its own here.
-    static void __cdecl C3Vector_ctor(C3Vector* self, float x, float y, float z)
-    {
-        self->x = x;
-        self->y = y;
-        self->z = z;
-    }
-
-    // CImVector::CImVector, inlined in Wow.exe: a function of its own here.
-    static void __cdecl CImVector_ctor(CImVector* self)
-    {
-        self->b = 0;
-        self->g = 0;
-        self->r = 0;
-        self->a = 0;
-    }
-
-    // TSBaseArray<CDetailDoodadData *>::operator[], inlined in Wow.exe: a function of its own here.
-    static CDetailDoodadData *& __cdecl TSBaseArray_CDetailDoodadData_operator(TSBaseArray_CDetailDoodadData_ptr* self, uint32_t index)
-    {
-        using T [[maybe_unused]] = CDetailDoodadData *;
-        return self->m_data[index];
-    }
-
-    // CMath::fint_, inlined in Wow.exe: a function of its own here.
-    static int32_t __cdecl CMath_fint(float f)
-    {
-        return static_cast<int32_t>(lrintf(f));
-    }
-
-    // C4Plane::C4Plane, inlined in Wow.exe: a function of its own here.
-    static void __cdecl C4Plane_ctor(C4Plane* self)
-    {
-        self->n.x = 0.0f;
-        self->n.y = 0.0f;
-        self->n.z = 1.0f;
-        self->d = 0.0f;
-    }
-
-    // C3Vector::operator*=, inlined in Wow.exe: a function of its own here.
-    static C3Vector & __cdecl C3Vector_op_mul_set(C3Vector* self, float s)
-    {
-        self->x = self->x * s;
-        self->y = self->y * s;
-        self->z = s * self->z;
-        return *self;
-    }
-
-    // WowClientDB<GroundEffectTextureRec>::GetRecord, inlined in Wow.exe: a function of its own here.
-    static GroundEffectTextureRec * __cdecl WowClientDB_GroundEffectTextureRec_GetRecord(WowClientDB_GroundEffectTextureRec* self, int32_t id)
-    {
-        using T [[maybe_unused]] = GroundEffectTextureRec;
-        if (id < self->m_minID || id > self->m_maxID) {
-            return nullptr;
-        }
-
-        return self->m_recordsById[id - self->m_minID];
-    }
-
-    // CRandom::sfloat_, inlined in Wow.exe: a function of its own here.
-    static float __cdecl CRandom_sfloat(CRndSeed & seed)
-    {
-        uint32_t value = stock::CRandom_uint32(seed);
-        uint32_t bits = (value & 0x7FFFFF) | 0x3F800000;
-        float f = *reinterpret_cast<float*>(&bits);
-
-        if (static_cast<int32_t>(value) >= 0) {
-            return f - 2.0f;
-        }
-
-        return 2.0f - f;
-    }
-
-    // CRndSeed::SetSeed, Wow.exe passes it its arguments in registers: a function of its own here.
-    static void __cdecl CRndSeed_SetSeed(CRndSeed* self, uint32_t seed)
-    {
-        self->rndacc = seed;
-        self->rndvls = ((seed % 59) << 10) | ((seed % 61) << 2) | ((seed % 53) << 18) | ((seed % 47) << 26);
-    }
-
-    // CMapChunk::CreateDetailDoodads, Wow.exe 0x007D3390 (thiscall).
-    void __fastcall CMapChunk_CreateDetailDoodads(CMapChunk* self, void* /* edx */)
-    {
-        // The layers behind m_layers (a split tile's in its _tex0), their models through the native loader.
+        namespace off = ::wxl::offsets;
         const uint32_t layerCount = bind::LayerCount(self);
-
-        if (!layerCount || !CMapChunk_LoadDetailDoodadModels(self, nullptr)) {
+        if (!layerCount || !CMapChunk_LoadDetailDoodadModels(self, nullptr))
             return;
-        }
 
-        CRndSeed seed;
-        CRndSeed_SetSeed(&(seed), 0);
-        CRndSeed_SetSeed(&(seed), self->m_cOffset.x | (self->m_cOffset.y << 16));
-
-        self->m_detailDoodadInst = stock::CDetailDoodad_AllocInst();
-        self->m_detailDoodadInst->m_chunk = self;
-        CDetailDoodadInst* inst = self->m_detailDoodadInst;
-
-        if (stock::CWorld_detailDoodadTest) {
+        CRndSeed seed = SeedOf(self);
+        CDetailDoodadInst* inst = stock::AllocInst();
+        self->m_detailDoodadInst = inst;
+        inst->m_chunk = self;
+        if (*stock::At<const int32_t>(off::CWorld::detailDoodadTest))
             return;
+        ClearStatics();
+
+        // The cells: each draw a column and a row; a cell drawn again keeps the triangles it has.
+        const uint32_t density = *stock::At<const uint32_t>(off::World::s_detailDoodadDensity);
+        C2iVector* cells = stock::At<C2iVector>(off::CMapChunk::s_cells);
+        uint64_t built = 0;
+        for (uint32_t k = 0; k < density; ++k)
+        {
+            const uint32_t col = stock::Random(&seed) & 7;
+            const uint32_t row = stock::Random(&seed) & 7;
+            cells[k] = {static_cast<int32_t>(col), static_cast<int32_t>(row)};
+            const uint64_t bit = uint64_t{1} << (col + 8 * row);
+            if (built & bit)
+                continue;
+            built |= bit;
+            BuildCell(self, col, row);
         }
 
-        if (!(stock::CMapChunk_s_detailStaticsBuilt & 0x1)) { stock::CMapChunk_s_detailStaticsBuilt |= 0x1; for (auto& wxl_e : std::span(stock::CMapChunk_s_planes, 256)) C4Plane_ctor(&wxl_e); }
-        if (!(stock::CMapChunk_s_detailStaticsBuilt & 0x2)) { stock::CMapChunk_s_detailStaticsBuilt |= 0x2; for (auto& wxl_e : std::span(stock::CMapChunk_s_cells, 256)) wxl_e = {}; }
-        C3Vector verts[3]; for (auto& wxl_e : verts) C3Vector_ctor(&wxl_e);
-        if (!(stock::CMapChunk_s_detailStaticsBuilt & 0x4)) { stock::CMapChunk_s_detailStaticsBuilt |= 0x4; for (auto& wxl_e : std::span(stock::CMapChunk_s_colorBase, 256)) C3Vector_ctor(&wxl_e); }
-        if (!(stock::CMapChunk_s_detailStaticsBuilt & 0x8)) { stock::CMapChunk_s_detailStaticsBuilt |= 0x8; for (auto& wxl_e : std::span(stock::CMapChunk_s_colorEdgeA, 256)) C3Vector_ctor(&wxl_e); }
-        if (!(stock::CMapChunk_s_detailStaticsBuilt & 0x10)) { stock::CMapChunk_s_detailStaticsBuilt |= 0x10; for (auto& wxl_e : std::span(stock::CMapChunk_s_colorEdgeB, 256)) C3Vector_ctor(&wxl_e); }
-
-        uint8_t used[8] = { 0, 0, 0, 0, 0, 0, 0, 0 };
-        // What this chunk's cells came to, told in the log for the first chunks and one in many after.
-        uint32_t cellsWithRow = 0, cellsNoRow = 0, noModel = 0, emptySlots = 0, tooSteep = 0, added = 0;
-        uint32_t firstMissingEffect = 0;
-
-        for (uint32_t i = 0; i < stock::World_s_detailDoodadDensity; i++) {
-            uint32_t x = stock::CRandom_uint32(seed) & 7;
-            uint32_t y = stock::CRandom_uint32(seed) & 7;
-            stock::CMapChunk_s_cells[i].x = x;
-            stock::CMapChunk_s_cells[i].y = y;
-
-            if (used[y] & (1 << x)) {
+        // The doodads of each drawn cell, a cell drawn twice planting twice.
+        Counts counts;
+        int32_t firstMissingEffect = 0;
+        const uint16_t* extra = bind::ExtraLayerBits(self);
+        const C4Plane* planes = stock::At<const C4Plane>(off::CMapChunk::s_planes);
+        const C3Vector* colourBase = stock::At<const C3Vector>(off::CMapChunk::s_colorBase);
+        const C3Vector* colourEdgeA = stock::At<const C3Vector>(off::CMapChunk::s_colorEdgeA);
+        const C3Vector* colourEdgeB = stock::At<const C3Vector>(off::CMapChunk::s_colorEdgeB);
+        const auto& doodadList = *stock::At<const TSGrowableArray_CDetailDoodadData_ptr>(off::CDetailDoodad::s_doodadList);
+        for (uint32_t k = 0; k < density; ++k)
+        {
+            const uint32_t col = static_cast<uint32_t>(cells[k].x), row = static_cast<uint32_t>(cells[k].y);
+            if (Bare(self, col, row))
+                continue;
+            const uint32_t layer = CellLayer(self, extra, col, row);
+            if (layer >= layerCount)
+                continue;
+            const int32_t effect = static_cast<int32_t>(self->m_layers[layer].m_offectId);
+            const GroundEffectTextureRec* record = EffectRecord(effect);
+            if (!record)
+            {
+                if (!counts.cellsWithoutRow++)
+                    firstMissingEffect = effect;
                 continue;
             }
+            ++counts.cellsWithRow;
+            const int32_t count = record->m_density ? record->m_density : kDefaultDensity;
+            int32_t slots[16];
+            bind::FillDoodadSlots(record, slots);
 
-            used[y] |= 1 << x;
-
-            uint32_t cell = x + 8 * y;
-            float* height = &self->m_height[17 * y + x];
-            uint8_t* shadeCorner = nullptr;
-            uint8_t* shadeCenter = nullptr;
-
-            if (self->m_vertexShading) {
-                shadeCorner = reinterpret_cast<uint8_t*>(&self->m_vertexShading[17 * y + x]);
-                shadeCenter = shadeCorner + 9 * sizeof(uint32_t);
-            }
-
-            // Wow.exe keeps the cell's offsets unrounded on the x87 for the centre and the first triangle, then reads
-            // back the floats it stored for the other three (native/X87.hpp).
-            const double exactX = static_cast<double>(y) * -4.1666665f;
-            const double exactY = static_cast<double>(x) * -4.1666665f;
-            const float offsetX = static_cast<float>(exactX);
-            const float offsetY = static_cast<float>(exactY);
-
-            verts[0] = [&] { C3Vector wxl_t; C3Vector_ctor(&wxl_t, static_cast<float>(stock::CMap_s_subchunkCoords[4].x + exactX), static_cast<float>(stock::CMap_s_subchunkCoords[4].y + exactY), stock::CMap_s_subchunkCoords[4].z); return wxl_t; }();
-            verts[0].z = height[9];
-
-            for (uint32_t j = 0; j < 4; j++) {
-                const C3Vector& a = stock::CMap_s_subchunkCoords[stock::CMap_s_subchunkIndices[2 * j]];
-                const C3Vector& b = stock::CMap_s_subchunkCoords[stock::CMap_s_subchunkIndices[2 * j + 1]];
-                int32_t fanA = stock::CMap_s_fanIndices[2 * j];
-                int32_t fanB = stock::CMap_s_fanIndices[2 * j + 1];
-
-                const double cellX = j ? offsetX : exactX;
-                const double cellY = j ? offsetY : exactY;
-                verts[1] = [&] { C3Vector wxl_t; C3Vector_ctor(&wxl_t, static_cast<float>(cellX + a.x), static_cast<float>(a.y + cellY), a.z); return wxl_t; }();
-                verts[2] = [&] { C3Vector wxl_t; C3Vector_ctor(&wxl_t, static_cast<float>(cellX + b.x), static_cast<float>(cellY + b.y), b.z); return wxl_t; }();
-                verts[1].z = height[fanA];
-                verts[2].z = height[fanB];
-
-                stock::C4Plane_From3Pos(&(stock::CMapChunk_s_planes[4 * cell + j]), nullptr, verts[0], verts[2], verts[1]);
-
-                if (self->m_vertexShading) {
-                    uint8_t* shadeA = shadeCorner + fanA * sizeof(uint32_t);
-                    uint8_t* shadeB = shadeCorner + fanB * sizeof(uint32_t);
-                    uint32_t k = 4 * cell + j;
-
-                    stock::CMapChunk_s_colorBase[k] = [&] { C3Vector wxl_t; C3Vector_ctor(&wxl_t, shadeCenter[2], shadeCenter[1], shadeCenter[0]); return wxl_t; }();
-                    stock::CMapChunk_s_colorEdgeA[k] = [&] { C3Vector wxl_t; C3Vector_ctor(&wxl_t, shadeA[2] - shadeCenter[2], shadeA[1] - shadeCenter[1], shadeA[0] - shadeCenter[0]); return wxl_t; }();
-                    stock::CMapChunk_s_colorEdgeB[k] = [&] { C3Vector wxl_t; C3Vector_ctor(&wxl_t, shadeB[2] - shadeA[2], shadeB[1] - shadeA[1], shadeB[0] - shadeA[0]); return wxl_t; }();
-
-                    C3Vector_op_mul_set(&(stock::CMapChunk_s_colorBase[k]), 2.0f);
-                    C3Vector_op_mul_set(&(stock::CMapChunk_s_colorEdgeA[k]), 2.0f);
-                    C3Vector_op_mul_set(&(stock::CMapChunk_s_colorEdgeB[k]), 2.0f);
+            const uint32_t cell = col + 8 * row;
+            const float rowStart = static_cast<float>(row) * kCell, colStart = static_cast<float>(col) * kCell;
+            for (int32_t q = 0; q < count; ++q)
+            {
+                const float t1 = SignedDraw(seed), t2 = SignedDraw(seed);
+                const double d1 = static_cast<double>(t1) * kHalfCell + kHalfCell;
+                const double d2 = static_cast<double>(t2) * kHalfCell + kHalfCell;
+                const uint32_t id = static_cast<uint32_t>(slots[(k + static_cast<uint32_t>(q)) % 16]);
+                if (!id)
+                {
+                    ++counts.emptySlots;
+                    continue;
                 }
-            }
-        }
-
-        C3Vector position = [&] { C3Vector wxl_t; C3Vector_ctor(&wxl_t, 0.0f, 0.0f, 0.0f); return wxl_t; }();
-        // Where the files keep what the client reads in the header: the no-doodad cells, the layer bits past four.
-        const uint8_t* noDoodads = bind::NoDoodadCells(self);
-        const uint16_t* extraLayers = bind::ExtraLayerBits(self);
-        CImVector color = [&] { CImVector wxl_t; CImVector_ctor(&wxl_t); return wxl_t; }();
-
-        for (uint32_t i = 0; i < stock::World_s_detailDoodadDensity; i++) {
-            int32_t x = stock::CMapChunk_s_cells[i].x;
-            int32_t y = stock::CMapChunk_s_cells[i].y;
-
-            if ((noDoodads[y] & stock::s_bitMask[x]) >> stock::s_bitShift[x]) {
-                continue;
-            }
-
-            const bool hole = g_groundEffects.holes
-                ? limits::IsHole(self->m_header, self->m_header->m_flags, self->m_header->m_holes, stock::CMap_s_holeMask, y, x)
-                : (self->m_header->m_holes & stock::CMap_s_holeMask[4 * (y >> 1) + (x >> 1)]) != 0;
-
-            if (hole) {
-                continue;
-            }
-
-            uint32_t layer = extraLayers ? bind::PredominantLayer(self, extraLayers, y, x)
-                : (reinterpret_cast<uint16_t*>(self->m_lowQualityTexMap)[y] & stock::CMap_s_2bitSplatMask[x]) >> stock::CMap_s_2bitSplatShft[x];
-
-            // Only a layer the chunk holds names the cell's ground effect.
-            if (layer >= layerCount) {
-                continue;
-            }
-            GroundEffectTextureRec* record = WowClientDB_GroundEffectTextureRec_GetRecord(&(stock::g_groundEffectTextureDB), self->m_layers[layer].m_offectId);
-
-            if (!record) {
-                if (!firstMissingEffect) {
-                    firstMissingEffect = static_cast<uint32_t>(self->m_layers[layer].m_offectId);
-                }
-                cellsNoRow++;
-                continue;
-            }
-
-            cellsWithRow++;
-            uint32_t count = record->m_density;
-
-            if (!count) {
-                count = 8;
-            }
-
-            int32_t doodads[16];
-            bind::FillDoodadSlots(record, doodads);
-
-            uint32_t cellBase = 4 * (x + 8 * y);
-            float cellX = x * 4.1666665f;
-            float cellY = y * 4.1666665f;
-
-            for (uint32_t j = 0; j < count; j++) {
-                float u = CRandom_sfloat(seed);
-                float v = CRandom_sfloat(seed);
-                uint32_t id = doodads[(i + j) & 15];
-                // The spot in the cell stays unrounded on the x87 for the triangle tests and, without colours, the
-                // shadow; its stored floats give the position (native/X87.hpp).
-                const double exactPx = static_cast<double>(u) * 2.0833333f + 2.0833333f;
-                const double exactPy = static_cast<double>(v) * 2.0833333f + 2.0833333f;
-                float px = static_cast<float>(exactPx);
-                float py = static_cast<float>(exactPy);
-
-                // A doodad the client's table lacks has no model to plant (the client reads past its list).
-                if (!id || !bind::HasDoodad(id)) {
-                    // A slot of id 0 is a bare spot the row leaves on purpose; an id the list lacks is a missing model.
-                    if (!id) {
-                        emptySlots++;
-                    } else {
-                        noModel++;
-                        static uint32_t s_missing[16];
-                        static uint32_t s_missingCount = 0;
-                        bool known = false;
-                        for (uint32_t m = 0; m < s_missingCount; m++) {
-                            known = known || s_missing[m] == id;
-                        }
-                        if (!known && s_missingCount < 16) {
-                            s_missing[s_missingCount++] = id;
-                            ::wxl::Log::Warn("ground effects: doodad id {} (effect row {}) is not in the client's doodad list: no model", id, self->m_layers[layer].m_offectId);
-                        }
-                    }
+                if (!bind::HasDoodad(id))
+                {
+                    ++counts.missingIds;
+                    WarnMissing(id, effect);
                     continue;
                 }
 
-                CDetailDoodadData* data = TSBaseArray_CDetailDoodadData_operator(&(stock::CDetailDoodad_s_doodadList), id);
-                position.x = -py;
-                position.y = -px;
-
-                uint32_t tri = 0;
-                const double diagonal = -exactPx - -exactPy;
-
-                if (diagonal < 0.0) {
-                    tri = 1;
-                }
-
-                if (exactPx - 4.1666665f - -exactPy > 0.0) {
-                    tri += 2;
-                }
-
-                tri += cellBase;
-                C4Plane& plane = stock::CMapChunk_s_planes[tri];
-
-                if (plane.n.z < 0.4f) {
-                    tooSteep++;
+                const bool upper = (-d1) - (-d2) < 0.0;
+                const bool across = (d1 - static_cast<double>(kCell)) - (-d2) > 0.0;
+                const uint32_t tri = 4 * cell + (upper ? 1 : 0) + (across ? 2 : 0);
+                const C4Plane& plane = planes[tri];
+                if (plane.n.z < kSteepest)
+                {
+                    ++counts.steep;
                     continue;
                 }
 
-                double shadowPx = exactPx;
-
-                if ((data->m_record->m_flags & 2) || !self->m_vertexShading) {
-                    color.r = 0xFF;
-                    color.g = 0xFF;
-                    color.b = 0xFF;
-                } else {
-                    float s;
-                    float t;
-
-                    if (fabs(v) < fabs(u)) {
-                        s = fabs(u);
-                        t = 0.5f - v * 0.5f;
-                    } else {
-                        s = fabs(v);
-                        t = 0.5f - u * 0.5f;
-                    }
-
-                    if (diagonal < 0.0) {
-                        t = 1.0f - t;
-                    }
-
-                    // The gradient summed on the x87 from the unrounded s * t, each colour rounded where stored.
-                    const double st = static_cast<double>(s) * t;
-                    const C3Vector& edgeA = stock::CMapChunk_s_colorEdgeA[tri];
-                    const C3Vector& base = stock::CMapChunk_s_colorBase[tri];
-                    const C3Vector& edgeB = stock::CMapChunk_s_colorEdgeB[tri];
-                    C3Vector shade = [&] { C3Vector wxl_t; C3Vector_ctor(&wxl_t, static_cast<float>(static_cast<double>(edgeA.x) * s + base.x + edgeB.x * st), static_cast<float>(static_cast<double>(edgeA.y) * s + base.y + edgeB.y * st), static_cast<float>(static_cast<double>(edgeA.z) * s + base.z + edgeB.z * st)); return wxl_t; }();
-                    shadowPx = px;
-
-                    if (shade.x > 255.0f) {
-                        shade.x = 255.0f;
-                    }
-
-                    if (shade.y > 255.0f) {
-                        shade.y = 255.0f;
-                    }
-
-                    if (shade.z > 255.0f) {
-                        shade.z = 255.0f;
-                    }
-
-                    color.r = static_cast<uint8_t>(CMath_fint(shade.x - 0.5f));
-                    color.g = static_cast<uint8_t>(CMath_fint(shade.y - 0.5f));
-                    color.b = static_cast<uint8_t>(CMath_fint(shade.z - 0.5f));
+                CImVector colour;
+                const bool white = !self->m_vertexShading || (doodadList.m_data[id]->m_record->m_flags & kWhiteFlag);
+                if (white)
+                    colour.r = colour.g = colour.b = 255;
+                else
+                {
+                    const bool firstLarger = std::fabs(t1) > std::fabs(t2);
+                    const float g = firstLarger ? std::fabs(t1) : std::fabs(t2);
+                    const float other = firstLarger ? t2 : t1;
+                    float h = 0.5f - other * 0.5f;
+                    if (upper)
+                        h = 1.0f - h;
+                    const double gh = static_cast<double>(g) * h;
+                    const C3Vector& base = colourBase[tri];
+                    const C3Vector& edgeA = colourEdgeA[tri];
+                    const C3Vector& edgeB = colourEdgeB[tri];
+                    colour.r = Channel(base.x, edgeA.x, edgeB.x, g, gh);
+                    colour.g = Channel(base.y, edgeA.y, edgeB.y, g, gh);
+                    colour.b = Channel(base.z, edgeA.z, edgeB.z, g, gh);
                 }
 
-                color.a = 0xFF;
-
-                if (self->m_shadowMap) {
-                    float shadowX = static_cast<float>((shadowPx + cellX) * 1.92f);
-                    int32_t sx = CMath_fint(shadowX - 0.5f);
-                    float shadowY = static_cast<float>((static_cast<double>(py) + cellY) * 1.92f);
-                    int32_t sy = CMath_fint(shadowY - 0.5f);
-
-                    if (self->m_shadowMap[8 * sy + (sx >> 3)] & (1 << (sx & 7))) {
-                        color.a = 0;
-                    }
+                const float d1f = static_cast<float>(d1), d2f = static_cast<float>(d2);
+                colour.a = 255;
+                if (const uint8_t* shadow = self->m_shadowMap)
+                {
+                    const uint32_t u = ShadowCoord(white ? d1 : static_cast<double>(d1f), colStart);
+                    const uint32_t v = ShadowCoord(d2f, rowStart);
+                    if (shadow[8 * v + u / 8] >> (u % 8) & 1)
+                        colour.a = 0;
                 }
 
-                // The height from the plane through the unrounded differences, as Wow.exe keeps them on the x87.
-                const double atX = static_cast<double>(position.x) - cellY;
-                const double atY = static_cast<double>(position.y) - cellX;
-                position.x = static_cast<float>(atX);
-                position.y = static_cast<float>(atY);
-                position.z = static_cast<float>(-((atX * plane.n.x + atY * plane.n.y + plane.d) / plane.n.z));
-
-                float rotation = static_cast<float>((static_cast<double>(CRandom_sfloat(seed)) + 1.0f) * 3.1415927f);
-                float scale = static_cast<float>(static_cast<double>(CRandom_sfloat(seed)) * 0.33f + 1.0f);
-
-                stock::CDetailDoodadInst_AddDoodad(inst, nullptr, id, position, rotation, scale, plane.n, static_cast<uint16_t>(tri), color);
-                added++;
+                const double x = -static_cast<double>(d2f) - rowStart;
+                const double y = -static_cast<double>(d1f) - colStart;
+                C3Vector position;
+                position.x = static_cast<float>(x);
+                position.y = static_cast<float>(y);
+                position.z = static_cast<float>(-((x * plane.n.x + y * plane.n.y + plane.d) / plane.n.z));
+                const float rotation = static_cast<float>((static_cast<double>(SignedDraw(seed)) + 1.0) * kPi);
+                const float scale = static_cast<float>(static_cast<double>(SignedDraw(seed)) * kSizeSpread + 1.0);
+                stock::AddDoodad(inst, nullptr, id, &position, rotation, scale, &plane.n, static_cast<uint16_t>(tri), &colour);
+                ++counts.added;
             }
         }
 
-        static uint32_t s_made = 0;
-        static uint32_t s_totalAdded = 0, s_totalNoModel = 0, s_totalNoRow = 0;
-        s_totalAdded += added, s_totalNoModel += noModel, s_totalNoRow += cellsNoRow;
-        if (++s_made <= 4 || s_made % 512 == 0) {
-            ::wxl::Log::Info("ground effects: chunk {}: {} layers, {} cells with an effect row, {} without (first effect id {}), {} doodads added, {} bare spots (slot id 0), {} skipped for a doodad id the list lacks, {} too steep; {} chunks so far: {} added, {} cells without a row, {} doodads without a model",
-                             s_made, layerCount, cellsWithRow, cellsNoRow, firstMissingEffect, added, emptySlots, noModel, tooSteep, s_made, s_totalAdded, s_totalNoRow, s_totalNoModel);
-        }
+        const uint64_t chunk = g_total.chunks++;
+        g_total.cellsWithRow += counts.cellsWithRow, g_total.cellsWithoutRow += counts.cellsWithoutRow;
+        g_total.added += counts.added, g_total.emptySlots += counts.emptySlots;
+        g_total.missingIds += counts.missingIds, g_total.steep += counts.steep;
+        if (chunk < 4 || chunk % kLogEvery == 0)
+            wxl::Log::Info("ground effects: chunk {},{}: {} layers, {} cells with a ground effect row, {} without (first effect {}), "
+                           "{} doodads added, {} empty slots, {} ids not in the doodad list, {} too steep; {} chunks so far: "
+                           "{} cells with a row, {} without, {} doodads, {} empty slots, {} missing ids, {} too steep",
+                           self->m_cOffset.x, self->m_cOffset.y, layerCount, counts.cellsWithRow, counts.cellsWithoutRow,
+                           firstMissingEffect, counts.added, counts.emptySlots, counts.missingIds, counts.steep, chunk + 1,
+                           g_total.cellsWithRow, g_total.cellsWithoutRow, g_total.added, g_total.emptySlots, g_total.missingIds,
+                           g_total.steep);
     }
 }

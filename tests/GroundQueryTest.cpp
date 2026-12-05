@@ -62,6 +62,8 @@ namespace
     }
 }
 
+#include "CleanroomQueryTest.inl"
+
 void GroundQuery()
 {
     const auto mine = &native::CMap_QueryGroundTypeTerrain;
@@ -119,4 +121,5 @@ void GroundQuery()
           "native, a header count of 0: no ground type");
     stock::Unstub(off::CMap::GetLoadedArea);
     stock::Unstub(off::WowClientDB_LiquidTypeRec::GetRecord);
+    CleanroomQuery();
 }

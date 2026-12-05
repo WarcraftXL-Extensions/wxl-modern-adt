@@ -1,18 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// CMap::QueryGroundTypeTerrain with the file's 8x8 holes and only the layers a chunk holds (eight on a split tile).
+// CMap::QueryGroundTypeTerrain replaced whole: the ground type (the footstep sound of a ground effect) under a world
+// position. The loaded tile, chunk and 8x8 cell under it are found, holes give none, and the cell's predominant layer
+// names the ground effect whose sound is returned. Holes are read in 8x8 where newer files keep them (setting Holes);
+// only the layers a chunk holds are read, eight on a split tile, a missing one read as the base layer (GroundQuery).
+// Float steps follow Wow.exe's x87 at double precision: doubles where it keeps a value, a float cast where it stores.
 
-
-#include "client/Types.hpp"
 #include "bind/ChunkLayers.hpp"
 #include "bind/GroundEffects.hpp"
 #include "limits/Holes.hpp"
 #include "native/Natives.hpp"
 
-#include <new>
-#include <typeinfo>
 #include "wxl/offsets/CMap.hpp"
 #include "wxl/offsets/WowClientDB.hpp"
 #include "wxl/offsets/free/G.hpp"
+
+#include <cmath>
+#include <cstdint>
 
 namespace wxl_modern_adt::native
 {
@@ -22,89 +25,82 @@ namespace wxl_modern_adt::native
     {
         namespace stock
         {
-            inline const auto CMap_GetLoadedArea = reinterpret_cast<CMapArea *(__cdecl*)(int32_t, int32_t)>(::wxl::offsets::CMap::GetLoadedArea);
-            inline const auto WowClientDB_GroundEffectTextureRec_GetRecord = reinterpret_cast<GroundEffectTextureRec *(__fastcall*)(WowClientDB_GroundEffectTextureRec*, void*, int32_t)>(::wxl::offsets::WowClientDB_LiquidTypeRec::GetRecord);
-            inline uint32_t* const CMap_s_holeMask = reinterpret_cast<uint32_t*>(::wxl::offsets::CMap::s_holeMask);
-            inline uint16_t* const CMap_s_2bitSplatMask = reinterpret_cast<uint16_t*>(::wxl::offsets::CMap::s_2bitSplatMask);
-            inline uint32_t* const CMap_s_2bitSplatShft = reinterpret_cast<uint32_t*>(::wxl::offsets::CMap::s_2bitSplatShft);
-            inline auto& g_groundEffectTextureDB = *reinterpret_cast<WowClientDB_GroundEffectTextureRec*>(::wxl::offsets::g_groundEffectTextureDB);
+            namespace off = ::wxl::offsets;
+            inline const auto GetLoadedArea = reinterpret_cast<CMapArea*(__cdecl*)(int32_t, int32_t)>(off::CMap::GetLoadedArea);
+            // The client's shared record lookup (thiscall on a table's IDatabase part): the id.
+            inline const auto GetRecord =
+                reinterpret_cast<GroundEffectTextureRec*(__fastcall*)(void*, void*, int32_t)>(off::WowClientDB_LiquidTypeRec::GetRecord);
+            // The ground effect table's IDatabase part, as the client passes it.
+            inline void* EffectTable() { return reinterpret_cast<void*>(off::g_groundEffectTextureDB + 0x18); }
+            inline const uint32_t* HoleMask() { return reinterpret_cast<const uint32_t*>(off::CMap::s_holeMask); }
+            inline const uint16_t* LayerMask() { return reinterpret_cast<const uint16_t*>(off::CMap::s_2bitSplatMask); }
+            inline const uint32_t* LayerShift() { return reinterpret_cast<const uint32_t*>(off::CMap::s_2bitSplatShft); }
+        }
+
+        constexpr float kHalfWorld = 17066.666f;
+        constexpr float kWorld = 34133.332f;
+        constexpr float kCellsPerYard = 0.24f;
+
+        /// The nearest integer, ties to even, as the x87 stores it: 0x80000000 for NaN and out of range.
+        int32_t NearestInt(double v)
+        {
+            const double r = std::nearbyint(v);
+            return r >= -2147483648.0 && r <= 2147483647.0 ? static_cast<int32_t>(r) : INT32_MIN;
         }
     }
 
-    // CMath::fint_, inlined in Wow.exe: a function of its own here.
-    static int32_t __cdecl CMath_fint(float f)
+    // CMap::QueryGroundTypeTerrain (cdecl): the position, where the ground type goes.
+    bool __cdecl CMap_QueryGroundTypeTerrain(C3Vector* pos, uint32_t* groundType)
     {
-        return static_cast<int32_t>(lrintf(f));
-    }
-
-    // CMap::QueryGroundTypeTerrain, Wow.exe 0x007A0530 (cdecl).
-    bool __cdecl CMap_QueryGroundTypeTerrain(C3Vector * pos, uint32_t * groundType)
-    {
-        // Kept unrounded for the bounds and the cell across, stored for the rest, as Wow.exe does (native/X87.hpp).
-        const double yExact = -(pos->y - static_cast<double>(17066.666f));
-        const double xExact = -(pos->x - static_cast<double>(17066.666f));
-        const float x = static_cast<float>(xExact);
-
-        if (yExact < 0.0 || xExact < 0.0 || yExact >= 34133.332f || xExact >= 34133.332f) {
+        // Distances from the map's corner, kept as computed; NaN passes the bounds as it does in the client.
+        const double ey = static_cast<double>(kHalfWorld) - pos->y;
+        const double ex = static_cast<double>(kHalfWorld) - pos->x;
+        if (ey < 0.0 || ex < 0.0 || ey >= kWorld || ex >= kWorld)
             return false;
-        }
+        // Map cell indices: the column from the computed distance, the row from the stored one, both then in floats.
+        const float colScaled = static_cast<float>(ey * kCellsPerYard);
+        const float colCentred = colScaled - 0.5f;
+        const int32_t gc = NearestInt(colCentred);
+        const float exStored = static_cast<float>(ex);
+        const float rowScaled = exStored * kCellsPerYard;
+        const float rowCentred = rowScaled - 0.5f;
+        const int32_t gr = NearestInt(rowCentred);
 
-        float cellYf = x * 0.24f;
-        float cellXf = static_cast<float>(yExact * 0.24f);
-        int32_t cellY = CMath_fint(cellYf - 0.5f);
-        int32_t cellX = CMath_fint(cellXf - 0.5f);
-
-        CMapArea* area = stock::CMap_GetLoadedArea((cellX >> 7) & 0x3F, (cellY >> 7) & 0x3F);
-
-        if (!area) {
+        const CMapArea* area = stock::GetLoadedArea((gc >> 7) & 63, (gr >> 7) & 63);
+        if (!area)
             return false;
-        }
-
-        CMapChunk* chunk = area->m_mapChunks[16 * ((cellY >> 3) & 0xF) + ((cellX >> 3) & 0xF)];
-
-        if (!chunk) {
+        const CMapChunk* chunk = area->m_mapChunks[16 * ((gr >> 3) & 15) + ((gc >> 3) & 15)];
+        if (!chunk)
             return false;
-        }
+        const int col = gc & 7, row = gr & 7;
 
-        int32_t col = cellX & 7;
-        int32_t row = cellY & 7;
-
-        const bool hole = g_groundQuery.holes
-            ? limits::IsHole(chunk->m_header, chunk->m_header->m_flags, chunk->m_header->m_holes, stock::CMap_s_holeMask, row, col)
-            : (chunk->m_header->m_holes & stock::CMap_s_holeMask[4 * (row >> 1) + (col >> 1)]) != 0;
-
-        if (hole) {
-            return false;
-        }
-
-        uint32_t layer = (stock::CMap_s_2bitSplatMask[col] & reinterpret_cast<uint16_t*>(chunk->m_lowQualityTexMap)[row]) >> stock::CMap_s_2bitSplatShft[col];
-
-        // Only layers the chunk holds are read: none gives the client's own answer for ground it cannot name;
-        // a cell naming a layer past them takes the base layer, the one drawn under every cell.
-        if (g_groundQuery.bounded) {
-            const uint32_t count = bind::LayerCount(chunk);
-
-            // A split tile names layers past the client's four with two more bits a cell beside its map.
-            if (const uint16_t* extra = bind::ExtraLayerBits(chunk)) {
-                layer = bind::PredominantLayer(chunk, extra, row, col);
-            }
-
-            if (!count) {
+        const SMChunk* header = chunk->m_header;
+        if (g_groundQuery.holes)
+        {
+            if (limits::IsHole(header, header->m_flags, header->m_holes, stock::HoleMask(), row, col))
                 return false;
-            }
-
-            if (layer >= count) {
-                layer = 0;
-            }
         }
-
-        GroundEffectTextureRec* rec = stock::WowClientDB_GroundEffectTextureRec_GetRecord((WowClientDB_GroundEffectTextureRec*)(&(stock::g_groundEffectTextureDB)), nullptr, chunk->m_layers[layer].m_offectId);
-
-        if (!rec) {
+        else if (header->m_holes & stock::HoleMask()[4 * (row / 2) + col / 2])
             return false;
+
+        const uint16_t word = reinterpret_cast<const uint16_t*>(chunk->m_lowQualityTexMap)[row];
+        uint32_t layer = (word & stock::LayerMask()[col]) >> (stock::LayerShift()[col] & 31);
+        if (g_groundQuery.bounded)
+        {
+            if (const uint16_t* extra = bind::ExtraLayerBits(chunk))
+                layer = bind::PredominantLayer(chunk, extra, row, col);
+            const uint32_t layers = bind::LayerCount(chunk);
+            if (!layers)
+                return false;
+            if (layer >= layers)
+                layer = 0;
         }
 
-        *groundType = rec->m_sound;
+        const GroundEffectTextureRec* record =
+            stock::GetRecord(stock::EffectTable(), nullptr, static_cast<int32_t>(chunk->m_layers[layer].m_offectId));
+        if (!record)
+            return false;
+        *groundType = static_cast<uint32_t>(record->m_sound);
         return true;
     }
 }

@@ -380,6 +380,8 @@ namespace
     }
 }
 
+#include "CleanroomGroundTest.inl"
+
 int main(int argc, char** argv)
 {
     const char* exe = wxl::stock::ExePath(argc, argv);
@@ -399,5 +401,6 @@ int main(int argc, char** argv)
     Models();
     Textures();
     Ownership();
+    CleanroomGround();
     return test::Result();
 }
